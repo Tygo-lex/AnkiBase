@@ -66,7 +66,7 @@ export function SyncSection({ admin = false }: { admin?: boolean }) {
       forgetSyncLogin(s.configured);
       if (s.endpoint) { setTarget('own'); setEndpoint(s.endpoint); }
     } catch (err) {
-      if (id === request.current) setLoadError(err instanceof Error ? err.message : t('syncSection.loadFailed'));
+      if (id === request.current) setLoadError(err instanceof Error ? err.message : i18n.t('syncSection.loadFailed'));
     }
   };
 

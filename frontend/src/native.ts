@@ -3,6 +3,7 @@
  *  offers the same through its `AnkiBaseAndroid` object. The computer apps (desktop/) only
  *  inject `window.ankibaseNative`. */
 import { useEffect, useState } from 'react';
+import i18n from 'i18next';
 
 interface NativeInfo { version: string; build: string; platform: string; reminders?: ReminderSettings; tabBar?: boolean }
 interface NativeWindow {
@@ -170,7 +171,7 @@ export const appStatus = {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }),
     });
     const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(body.detail || 'Could not change the server');
+    if (!r.ok) throw new Error(body.detail || i18n.t('serverSection.changeFailed'));
     status = body;
     listeners.forEach(l => l(status!));
     return status!;

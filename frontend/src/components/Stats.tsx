@@ -3,6 +3,7 @@ import { RefreshCw, AlertTriangle, ChevronDown, BarChart3 } from 'lucide-react';
 import { AnkiPageModal } from './AnkiPage';
 import { decks, quizlet as quizletApi, stats, type StatsOverview, type StatsPeriod } from '../api';
 import { useTranslation } from 'react-i18next';
+import i18n from 'i18next';
 import { Segmented } from './quizlet/ui';
 import {
   TodaySection, ReviewsChart, FutureDue, CalendarHeatmap, CardCounts, Intervals, Ease, Added,
@@ -57,7 +58,7 @@ export function Stats() {
     const anki = scope.startsWith('a:') || scope === 'all' || scope === 'anki';
     stats.overview({ deck, anki, quizlet: quizletParam, period, refresh: refreshTick > 0 })
       .then(r => { if (!cancelled) { setData(r); setError(null); } })
-      .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : t('stats.loadFailed')); })
+      .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : i18n.t('stats.loadFailed')); })
       .finally(() => { if (!cancelled) setLoadedKey(requestKey); });
     try { localStorage.setItem(STORE_KEY, JSON.stringify(filters)); } catch { /* storage unavailable */ }
     return () => { cancelled = true; };

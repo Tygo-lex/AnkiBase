@@ -1395,5 +1395,13 @@
     "running": "running...",
     "complete": "Update complete — reloading in a moment...",
     "partial": "If the update was partially applied, refreshing won't resume it — re-trigger the update from settings."
+  },
+  "api": {
+    "invalidCredentials": "Invalid credentials",
+    "unknownError": "Unknown error",
+    "requestFailed": "Request failed",
+    "requestFailedStatus": "Request failed ({{status}})",
+    "invalidResponse": "Invalid response",
+    "networkError": "Network error"
   }
 }

@@ -7,6 +7,7 @@ import {
 } from '../api';
 import { createPortal } from 'react-dom';
 import { Trans, useTranslation } from 'react-i18next';
+import i18n from 'i18next';
 import { Segmented } from './quizlet/ui';
 import { hasServer, useAppStatus } from '../native';
 import { AddCardDialog } from './AddCardDialog';
@@ -114,7 +115,7 @@ export function Search() {
     if (!q) return;
     let cancelled = false;
     dictionary.searchCards(q).then(data => { if (!cancelled) setCards({ key: q, data }); })
-      .catch(() => { if (!cancelled) setCards({ key: q, data: { anki: [], quizlet: [], anki_total: 0, anki_error: t('search.searchFailed') } }); });
+      .catch(() => { if (!cancelled) setCards({ key: q, data: { anki: [], quizlet: [], anki_total: 0, anki_error: i18n.t('search.searchFailed') } }); });
     return () => { cancelled = true; };
   }, [q]);
 
@@ -129,10 +130,10 @@ export function Search() {
         if (data.wiktionary?.languages.length || data.jisho.length) {
           setRecent(prev => { const next = [q, ...prev.filter(x => x !== q)].slice(0, 12); store.set(RECENT_KEY, next); return next; });
         }
-      }).catch(e => { if (!cancelled) setDict({ key: `${q}|${lang}`, data: { wiktionary: null, jisho: [], error: e instanceof Error ? e.message : t('search.lookupFailed') } }); });
+      }).catch(e => { if (!cancelled) setDict({ key: `${q}|${lang}`, data: { wiktionary: null, jisho: [], error: e instanceof Error ? e.message : i18n.t('search.lookupFailed') } }); });
     }, 250);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [q, lang, dictAvailable, t]);
+  }, [q, lang, dictAvailable]);
 
   // "/" focuses the search box from anywhere on the page.
   useEffect(() => {

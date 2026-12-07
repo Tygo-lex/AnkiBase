@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
+import i18n from 'i18next';
 import { BookOpen, Clock, Plus, Pencil, Trash2, ChevronRight, FolderOpen, X, ExternalLink, TrendingUp, Star, Layers, SlidersHorizontal, FilePen } from 'lucide-react';
 import { AnkiPageModal } from './AnkiPage';
 import { decks, quizlet, type DeckStats, type QuizletDeck } from '../api';
@@ -89,7 +90,7 @@ export function Decks() {
 
       setDeckList(list);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('decks.loadFailed'));
+      setError(err instanceof Error ? err.message : i18n.t('decks.loadFailed'));
     } finally {
       setLoading(false);
     }

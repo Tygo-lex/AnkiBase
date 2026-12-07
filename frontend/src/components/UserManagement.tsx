@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import i18n from 'i18next';
 import { Check, ChevronDown, Crown, KeyRound, Layers, Plus, Shield, Trash2, UserRound, X } from 'lucide-react';
 import { users as usersApi, type AnkiAccount, type UserFlags, type UserInfo } from '../api';
 import { Segmented, Toggle } from './quizlet/ui';
@@ -124,7 +125,7 @@ export function UserManagement() {
       const data = await usersApi.list();
       setList(data.users);
       setProfiles(data.profiles);
-    } catch (e) { setError(e instanceof Error ? e.message : t('users.loadFailed')); }
+    } catch (e) { setError(e instanceof Error ? e.message : i18n.t('users.loadFailed')); }
   };
   useEffect(() => {
     load();

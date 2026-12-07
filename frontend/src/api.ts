@@ -1,3 +1,5 @@
+import i18n from 'i18next';
+
 const API_BASE = '/api';
 
 /** An error answer from the server, with the login lockout details when there are any. */
@@ -28,17 +30,17 @@ async function fetchAPI<T>(endpoint: string, options?: RequestInit): Promise<T> 
     }
     const body = await response.json().catch(() => ({}));
     const detail = body.detail || {};
-    throw new ApiError(typeof detail === 'object' ? (detail.message || 'Invalid credentials') : String(detail),
+    throw new ApiError(typeof detail === 'object' ? (detail.message || i18n.t('api.invalidCredentials')) : String(detail),
                        typeof detail === 'object' ? detail : undefined);
   }
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ detail: 'Unknown error' }));
+    const error = await response.json().catch(() => ({ detail: i18n.t('api.unknownError') }));
     const detail = error.detail;
     if (typeof detail === 'object' && detail !== null) {
-      throw new ApiError(detail.message || 'Request failed', detail);
+      throw new ApiError(detail.message || i18n.t('api.requestFailed'), detail);
     }
-    throw new Error(detail || 'Request failed');
+    throw new Error(detail || i18n.t('api.requestFailed'));
   }
 
   return response.json();
@@ -401,7 +403,7 @@ export async function streamEvents(url: string, onEvent: (data: unknown) => void
   });
   if (!response.ok || !response.body) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(typeof body.detail === 'string' ? body.detail : `Request failed (${response.status})`);
+    throw new Error(typeof body.detail === 'string' ? body.detail : i18n.t('api.requestFailedStatus', { status: response.status }));
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -563,20 +565,20 @@ export const importDeck = {
             const response = JSON.parse(xhr.responseText);
             resolve(response);
           } catch {
-            reject(new Error('Invalid response'));
+            reject(new Error(i18n.t('api.invalidResponse')));
           }
         } else {
           try {
             const error = JSON.parse(xhr.responseText);
-            reject(new Error(error.detail || 'Import failed'));
+            reject(new Error(error.detail || i18n.t('import.failed')));
           } catch {
-            reject(new Error('Import failed'));
+            reject(new Error(i18n.t('import.failed')));
           }
         }
       });
 
       xhr.addEventListener('error', () => {
-        reject(new Error('Network error'));
+        reject(new Error(i18n.t('api.networkError')));
       });
 
       xhr.open('POST', `${API_BASE}/import`);

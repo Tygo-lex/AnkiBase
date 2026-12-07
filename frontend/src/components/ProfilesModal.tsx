@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import i18n from 'i18next';
 import { Check, Layers, Loader2, Pencil, Plus, RotateCw, Trash2, X } from 'lucide-react';
 import { accounts, auth, type AnkiAccount, type User } from '../api';
 
@@ -27,7 +28,7 @@ export function ProfilesModal({ isOpen, onClose, onSwitch }: { isOpen: boolean; 
       setActive(data.active_account_id);
       setUser(me);
       setError('');
-    } catch (e) { setError(e instanceof Error ? e.message : t('profiles.loadFailed')); }
+    } catch (e) { setError(e instanceof Error ? e.message : i18n.t('profiles.loadFailed')); }
   };
 
   useEffect(() => {
