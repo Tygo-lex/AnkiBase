@@ -2206,8 +2206,12 @@ async def put_quizlet_on_anki(request: QuizletOnAnkiRequest, _: dict = Depends(r
 
 
 @app.post("/api/anki-study/{anki_deck_id}")
-async def anki_study_anchor(anki_deck_id: int, _: dict = Depends(require_auth)):
-    return {"quizlet_deck_id": get_or_create_anki_anchor(anki_deck_id, str(anki_deck_id))}
+async def anki_study_anchor(anki_deck_id: int, client: AnkiConnectClient = Depends(get_anki_client), _: dict = Depends(require_auth)):
+    decks = await client.get_deck_names_and_ids()
+    title = next((name for name, did in decks.items() if did == anki_deck_id), None)
+    if title is None:
+        raise HTTPException(status_code=404, detail="Deck not found")
+    return {"quizlet_deck_id": get_or_create_anki_anchor(anki_deck_id, title)}
 
 
 @app.get("/api/quizlet/decks")
