@@ -4,6 +4,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from typing import Optional
+import re
 import secrets
 import hashlib
 import os
@@ -2284,7 +2285,7 @@ async def maker_save_simple(deck_name: str, request: MakerSimpleRequest, client:
                 ids.append(row.note_id)
             else:
                 front, back = (await client.get_model_field_names(model))[:2]
-                ids.append(await client.add_note(deck_name, model, {front: term, back: definition}))
+                ids.append(await client.add_note(deck_name, model, {front: term, back: definition}, allow_duplicate=True))
         return {"note_ids": ids}
     except AnkiError as e:
         raise HTTPException(status_code=502, detail=str(e))
@@ -2320,7 +2321,7 @@ async def quizlet_list_decks(_: str = Depends(require_auth)):
 
 
 @app.get("/api/quizlet/decks/{deck_id}")
-async def quizlet_get_deck(deck_id: int, client: AnkiConnectClient = Depends(get_anki_client), user: dict = Depends(require_auth)):
+async def quizlet_get_deck(deck_id: int, user: dict = Depends(require_auth)):
     deck = get_quizlet_deck(deck_id)
     if not deck:
         raise HTTPException(status_code=404, detail="Deck not found")
@@ -2329,6 +2330,7 @@ async def quizlet_get_deck(deck_id: int, client: AnkiConnectClient = Depends(get
         import review
         from urllib.parse import quote
         from anki_cards import notes_to_cards
+        client = get_anki_client()
         decks = await client.get_deck_names_and_ids()
         name = next((n for n, did in decks.items() if did == anki_id), None)
         if name is None:
@@ -2384,15 +2386,17 @@ class QuizletCardUpdateRequest(BaseModel):
 
 
 @app.patch("/api/quizlet/decks/{deck_id}/cards/{card_id}")
-async def quizlet_update_card(deck_id: int, card_id: int, request: QuizletCardUpdateRequest,
-                              client: AnkiConnectClient = Depends(get_anki_client), _: str = Depends(require_auth)):
+async def quizlet_update_card(deck_id: int, card_id: int, request: QuizletCardUpdateRequest, _: str = Depends(require_auth)):
     if anki_deck_id_of_anchor(deck_id) is not None:
+        client = get_anki_client()
         info = await client.get_notes_info([card_id])
         if not info:
             raise HTTPException(status_code=404, detail="Card not found")
         by_order = sorted(info[0]["fields"].items(), key=lambda kv: kv[1]["order"])
         if len(by_order) < 2:
             raise HTTPException(status_code=400, detail="Note has fewer than two fields")
+        if any(re.search(r"<[^>]+>|\[sound:", v["value"]) for _, v in by_order[:2]):
+            raise HTTPException(status_code=409, detail="Edit this card in the deck maker")
         await client.update_note_fields(card_id, {by_order[0][0]: request.front, by_order[1][0]: request.back})
         return {"success": True}
     if not update_quizlet_card(card_id, deck_id, request.front, request.back, request.image):

@@ -16,6 +16,8 @@ def parse_paste(text: str) -> list[tuple[str, str]]:
 
 
 def is_simple_note(note: dict) -> bool:
+    if "cloze" in note.get("modelName", "").lower() or note.get("modelType") == 1:
+        return False
     return len(note["fields"]) == 2
 
 

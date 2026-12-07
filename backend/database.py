@@ -1322,7 +1322,7 @@ def get_quizlet_daily_counts() -> dict[str, int]:
             SELECT date(qr.reviewed_at) as day, COUNT(*) as cnt
             FROM quizlet_reviews qr
             JOIN quizlet_decks qd ON qr.deck_id = qd.id
-            WHERE qd.container_id = ?
+            WHERE qd.container_id = ? AND COALESCE(qd.url, '') NOT LIKE 'anki:%'
             GROUP BY day
         """, (container_id,))
         return {row[0]: row[1] for row in cursor.fetchall()}
@@ -1462,7 +1462,7 @@ def get_quizlet_stats_data(user_id: int, deck_id: Optional[int] = None) -> tuple
         cursor.execute(f"""
             SELECT qr.card_id, qr.deck_id, qr.ease, qr.reviewed_at
             FROM quizlet_reviews qr JOIN quizlet_decks qd ON qr.deck_id = qd.id
-            WHERE qd.container_id = ? {deck_filter}
+            WHERE qd.container_id = ? AND COALESCE(qd.url, '') NOT LIKE 'anki:%' {deck_filter}
         """, args)
         rows = [tuple(r) for r in cursor.fetchall()]
         cursor.execute(f"""

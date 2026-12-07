@@ -79,12 +79,12 @@ class AnkiConnectClient:
     async def get_notes_info(self, notes: list[int]) -> list[dict]:
         return await self.request("notesInfo", notes=notes)
 
-    async def add_note(self, deck_name: str, model_name: str, fields: dict, tags: list[str] = None) -> int:
+    async def add_note(self, deck_name: str, model_name: str, fields: dict, tags: list[str] = None, allow_duplicate: bool = False) -> int:
         note = {
             "deckName": deck_name,
             "modelName": model_name,
             "fields": fields,
-            "options": {"allowDuplicate": False},
+            "options": {"allowDuplicate": allow_duplicate},
             "tags": tags or [],
         }
         return await self.request("addNote", note=note)

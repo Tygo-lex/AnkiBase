@@ -12,6 +12,8 @@ def test_parse_paste_tab_wins():
 def test_is_simple():
     assert is_simple_note({"fields": {"Front": {}, "Back": {}}})
     assert not is_simple_note({"fields": {"Text": {}, "Extra": {}, "X": {}}})
+    assert not is_simple_note({"modelName": "Cloze", "fields": {"Text": {}, "Extra": {}}})
+    assert not is_simple_note({"modelName": "Mijn type", "modelType": 1, "fields": {"Text": {}, "Extra": {}}})
 
 
 def test_image_data():
