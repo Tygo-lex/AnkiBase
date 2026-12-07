@@ -777,6 +777,23 @@ export const ankiStudy = {
     fetchAPI<{ enabled: boolean }>('/settings/quizlet-on-anki', { method: 'PUT', body: JSON.stringify({ enabled }) }),
 };
 
+export interface MakerNote { note_id: number; model: string; fields: Record<string, string>; tags: string[]; simple: boolean }
+export interface MakerRow { note_id?: number | null; term: string; definition: string; term_image?: string | null; definition_image?: string | null }
+
+/** The deck maker: simple (term/definition) and advanced (any note type) editing of real Anki notes. */
+export const maker = {
+  deck: (deck: string) => fetchAPI<{ deck: string; notes: MakerNote[] }>(`/maker/decks/${encodeURIComponent(deck)}`),
+  saveSimple: (deck: string, rows: MakerRow[], deleted: number[], reverse: boolean) =>
+    fetchAPI<{ note_ids: number[] }>(`/maker/decks/${encodeURIComponent(deck)}/simple`, {
+      method: 'POST', body: JSON.stringify({ rows, deleted, reverse }),
+    }),
+  models: () => fetchAPI<Record<string, string[]>>('/maker/models'),
+  addNote: (deck: string, model: string, fields: Record<string, string>, tags: string[]) =>
+    fetchAPI<{ note_id: number }>('/maker/notes', { method: 'POST', body: JSON.stringify({ deck, model, fields, tags }) }),
+  updateNote: (noteId: number, fields: Record<string, string>, tags: string[]) =>
+    fetchAPI<{ success: boolean }>(`/maker/notes/${noteId}`, { method: 'PUT', body: JSON.stringify({ fields, tags }) }),
+};
+
 export const quizlet = {
   scrape: (url: string) =>
     fetchAPI<{ title: string; cards: { front: string; back: string; image?: string | null }[] }>('/quizlet/scrape', {

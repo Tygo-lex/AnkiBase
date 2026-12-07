@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { BookOpen, Clock, Plus, Pencil, Trash2, ChevronRight, FolderOpen, X, ExternalLink, TrendingUp, Star, Layers, SlidersHorizontal } from 'lucide-react';
+import { BookOpen, Clock, Plus, Pencil, Trash2, ChevronRight, FolderOpen, X, ExternalLink, TrendingUp, Star, Layers, SlidersHorizontal, FilePen } from 'lucide-react';
 import { AnkiPageModal } from './AnkiPage';
 import { decks, quizlet, type DeckStats, type QuizletDeck } from '../api';
 import { Heatmap } from './Heatmap';
@@ -266,9 +266,14 @@ export function Decks() {
         </div>
       )}
 
-      <h2 className="text-xl font-bold">
-        {currentPath.length > 0 ? currentPath[currentPath.length - 1] : 'My Anki Decks'}
-      </h2>
+      <div className="flex items-center gap-3">
+        <h2 className="text-xl font-bold flex-1">
+          {currentPath.length > 0 ? currentPath[currentPath.length - 1] : 'My Anki Decks'}
+        </h2>
+        <button className="btn btn-secondary" onClick={() => navigate('/maker')}>
+          <Plus className="w-4 h-4" /> {t('maker.newDeck')}
+        </button>
+      </div>
 
       <div className="grid gap-4 [&>*]:min-w-0 sm:grid-cols-2 lg:grid-cols-3 anim-stagger">
         {visibleDecks.map((deck) => (
@@ -288,6 +293,16 @@ export function Decks() {
                 title={t('decks.options')}
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate(`/maker/${encodeURIComponent(deck.name)}`);
+                }}
+                className="icon-btn"
+                title={t('maker.editCards')}
+              >
+                <FilePen className="w-3.5 h-3.5" />
               </button>
               <button
                 onClick={(e) => {
