@@ -652,7 +652,8 @@
       "termsPerRound": "Terms per round",
       "restartLearn": "Restart Learn",
       "true": "True",
-      "false": "False"
+      "false": "False",
+      "noTerms": "This set has no terms yet."
     }
   }
 }
