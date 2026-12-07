@@ -192,6 +192,16 @@ class AnkiConnectClient:
         """Update some fields of an existing note."""
         return await self.request("updateNoteFields", note={"id": note_id, "fields": fields})
 
+    async def update_note_tags(self, note_id: int, tags: list[str]) -> None:
+        return await self.request("updateNoteTags", note=note_id, tags=tags)
+
+    async def delete_notes(self, note_ids: list[int]) -> None:
+        return await self.request("deleteNotes", notes=note_ids)
+
+    async def store_media_file(self, filename: str, data_b64: str) -> str:
+        """Store a media file; returns the filename Anki used."""
+        return await self.request("storeMediaFile", filename=filename, data=data_b64)
+
     # Review history
     async def get_card_reviews(self, deck: str, start_id: int = 0) -> list:
         """Get review history for a deck."""

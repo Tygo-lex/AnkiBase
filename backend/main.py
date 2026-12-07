@@ -5,6 +5,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from typing import Optional
 import secrets
+import hashlib
 import os
 import tempfile
 import shutil
@@ -32,6 +33,7 @@ from database import (
     get_user_base_colors, set_user_base_colors, clear_user_base_colors,
     get_user,
 )
+from maker import image_data, is_simple_note
 from ankiweb_credentials import AnkiWebCredentials
 from anki_accounts import AnkiAccountManager
 import anki_server
@@ -2212,6 +2214,104 @@ async def anki_study_anchor(anki_deck_id: int, client: AnkiConnectClient = Depen
     if title is None:
         raise HTTPException(status_code=404, detail="Deck not found")
     return {"quizlet_deck_id": get_or_create_anki_anchor(anki_deck_id, title)}
+
+
+class MakerRow(BaseModel):
+    note_id: Optional[int] = None
+    term: str
+    definition: str
+    term_image: Optional[str] = None
+    definition_image: Optional[str] = None
+
+
+class MakerSimpleRequest(BaseModel):
+    rows: list[MakerRow]
+    deleted: list[int] = []
+    reverse: bool = False
+
+
+class MakerNoteCreate(BaseModel):
+    deck: str
+    model: str
+    fields: dict[str, str]
+    tags: list[str] = []
+
+
+class MakerNoteUpdate(BaseModel):
+    fields: dict[str, str]
+    tags: list[str] = []
+
+
+async def _maker_ensure_deck(client: AnkiConnectClient, deck_name: str):
+    if deck_name not in await client.get_deck_names():
+        await client.create_deck(deck_name)
+
+
+async def _maker_with_image(client: AnkiConnectClient, text: str, data_url: Optional[str]) -> str:
+    image = image_data(data_url) if data_url else None
+    if not image:
+        return text
+    ext, payload = image
+    name = await client.store_media_file(f"ankibase_{hashlib.sha1(payload.encode()).hexdigest()[:16]}.{ext}", payload)
+    return f'{text}<img src="{name}">'
+
+
+@app.get("/api/maker/decks/{deck_name}")
+async def maker_get_deck(deck_name: str, client: AnkiConnectClient = Depends(get_anki_client), _: dict = Depends(require_auth)):
+    ids = await client.find_notes('deck:"' + deck_name.replace('"', '\\"') + '"')
+    notes = await client.get_notes_info(ids) if ids else []
+    return {"deck": deck_name, "notes": [
+        {"note_id": n["noteId"], "model": n["modelName"],
+         "fields": {k: v["value"] for k, v in sorted(n["fields"].items(), key=lambda kv: kv[1]["order"])},
+         "tags": n["tags"], "simple": is_simple_note(n)} for n in notes]}
+
+
+@app.post("/api/maker/decks/{deck_name}/simple")
+async def maker_save_simple(deck_name: str, request: MakerSimpleRequest, client: AnkiConnectClient = Depends(get_anki_client), _: str = Depends(require("import"))):
+    try:
+        await _maker_ensure_deck(client, deck_name)
+        if request.deleted:
+            await client.delete_notes(request.deleted)
+        model = "Basic (and reversed card)" if request.reverse else "Basic"
+        ids = []
+        for row in request.rows:
+            term = await _maker_with_image(client, row.term, row.term_image)
+            definition = await _maker_with_image(client, row.definition, row.definition_image)
+            if row.note_id:
+                info = (await client.get_notes_info([row.note_id]))[0]
+                front, back = [k for k, _ in sorted(info["fields"].items(), key=lambda kv: kv[1]["order"])][:2]
+                await client.update_note_fields(row.note_id, {front: term, back: definition})
+                ids.append(row.note_id)
+            else:
+                front, back = (await client.get_model_field_names(model))[:2]
+                ids.append(await client.add_note(deck_name, model, {front: term, back: definition}))
+        return {"note_ids": ids}
+    except AnkiError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@app.get("/api/maker/models")
+async def maker_models(client: AnkiConnectClient = Depends(get_anki_client), _: dict = Depends(require_auth)):
+    return {name: await client.get_model_field_names(name) for name in await client.get_model_names()}
+
+
+@app.post("/api/maker/notes")
+async def maker_create_note(request: MakerNoteCreate, client: AnkiConnectClient = Depends(get_anki_client), _: str = Depends(require("import"))):
+    try:
+        await _maker_ensure_deck(client, request.deck)
+        return {"note_id": await client.add_note(request.deck, request.model, request.fields, request.tags)}
+    except AnkiError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@app.put("/api/maker/notes/{note_id}")
+async def maker_update_note(note_id: int, request: MakerNoteUpdate, client: AnkiConnectClient = Depends(get_anki_client), _: str = Depends(require("import"))):
+    try:
+        await client.update_note_fields(note_id, request.fields)
+        await client.update_note_tags(note_id, request.tags)
+        return {"note_id": note_id}
+    except AnkiError as e:
+        raise HTTPException(status_code=502, detail=str(e))
 
 
 @app.get("/api/quizlet/decks")
