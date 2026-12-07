@@ -798,7 +798,12 @@ export const maker = {
 
 export interface QuizletSearchResult { id: string; title: string; terms: number | null; url: string }
 
+export interface StudyGoBook { id: number; title: string; subject: string | null; grades: string; cover: string | null }
+
 export const studygo = {
+  search: (q: string) => fetchAPI<{ results: StudyGoBook[] }>(`/studygo/search?${new URLSearchParams({ q })}`),
+  book: (id: number) => fetchAPI<{ title: string; chapters: { id: number; title: string }[] }>(`/studygo/books/${id}`),
+  chapter: (id: number) => fetchAPI<{ title: string; lists: { id: number; title: string; words: string | null }[] }>(`/studygo/chapters/${id}`),
   scrape: (url: string) =>
     fetchAPI<{ title: string; cards: { front: string; back: string; image?: string | null }[] }>('/studygo/scrape', {
       method: 'POST', body: JSON.stringify({ url }),

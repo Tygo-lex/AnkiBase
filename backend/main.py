@@ -2208,6 +2208,46 @@ async def quizlet_search(q: str, _: str = Depends(require("import"))):
         raise HTTPException(status_code=502, detail=f"Quizlet search failed: {e}")
 
 
+async def _studygo_get(path: str, params: Optional[dict] = None) -> dict:
+    import httpx
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        resp = await client.get(f"https://api.wrts.nl/api/v3/public/{path}", params=params)
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502 if resp.status_code >= 500 else 404, detail=f"StudyGo answered {resp.status_code}")
+    return resp.json()
+
+
+# StudyGo's public search only covers publishers' methods (books); lists are reached via book → chapter.
+@app.get("/api/studygo/search")
+async def studygo_search(q: str, _: str = Depends(require("import"))):
+    q = q.strip()[:100]
+    if not q:
+        return {"results": []}
+    data = await _studygo_get("search", {"search_terms": q, "type": "books", "limit": 24})
+    results = (data.get("result_sections") or [{}])[0].get("results") or []
+    return {"results": [{
+        "id": int(b["id"]), "title": b.get("title"), "subject": (b.get("subject") or {}).get("name"),
+        "grades": ", ".join(f"{t['grade_number']} {t['school_track_name']}" for t in b.get("school_tracks") or []),
+        "cover": b.get("cover_picture_url"),
+    } for b in results]}
+
+
+@app.get("/api/studygo/books/{book_id}")
+async def studygo_book(book_id: int, _: str = Depends(require("import"))):
+    b = await _studygo_get(f"books/{book_id}")
+    return {"title": b.get("title"), "chapters": [
+        {"id": c["id"], "title": f"{c.get('title_number') or ''} {c.get('title') or ''}".strip()} for c in b.get("chapters") or []]}
+
+
+@app.get("/api/studygo/chapters/{chapter_id}")
+async def studygo_chapter(chapter_id: int, _: str = Depends(require("import"))):
+    c = (await _studygo_get(f"chapters/{chapter_id}")).get("chapter") or {}
+    groups = c.get("lists") or {}
+    lists = [l for group in (groups.values() if isinstance(groups, dict) else [groups]) for l in group or []]
+    return {"title": c.get("title_display") or c.get("title"), "lists": [
+        {"id": l["id"], "title": l.get("title"), "words": l.get("word_count_display")} for l in lists]}
+
+
 @app.post("/api/studygo/scrape")
 async def studygo_scrape(request: QuizletScrapeRequest, _: str = Depends(require("import"))):
     """A StudyGo (WRTS) list from its link, in the same shape as a Quizlet scrape. Only lists

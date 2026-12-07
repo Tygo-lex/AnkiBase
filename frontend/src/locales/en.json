@@ -148,7 +148,8 @@
     "search": "Search",
     "noResults": "No sets found.",
     "termCount_one": "{{count}} term",
-    "termCount_other": "{{count}} terms"
+    "termCount_other": "{{count}} terms",
+    "searchStudyGo": "Search StudyGo methods (e.g. Grandes Lignes)…"
   },
   "login": {
     "loggingIn": "Logging in…",

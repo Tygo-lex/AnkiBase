@@ -148,7 +148,8 @@
     "search": "Zoeken",
     "noResults": "Geen sets gevonden.",
     "termCount_one": "{{count}} term",
-    "termCount_other": "{{count}} termen"
+    "termCount_other": "{{count}} termen",
+    "searchStudyGo": "Zoek StudyGo-methodes (bijv. Grandes Lignes)…"
   },
   "login": {
     "loggingIn": "Inloggen...",

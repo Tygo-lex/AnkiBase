@@ -105,15 +105,45 @@ function QuizletImport() {
   const [error, setError] = useState('');
 
   const [query, setQuery] = useState('');
+  const [source, setSource] = useState<'quizlet' | 'studygo'>('quizlet');
   const [searching, setSearching] = useState(false);
-  const [results, setResults] = useState<QuizletSearchResult[] | null>(null);
+  // One list for both sources; StudyGo drills down book → chapter → list, `open` says what a click does.
+  const [results, setResults] = useState<{ key: string; title: string; detail?: string; open: () => void }[] | null>(null);
 
-  const handleSearch = async () => {
-    if (!query.trim()) return;
+  const browse = async (load: () => Promise<typeof results>) => {
     setSearching(true);
     setError('');
     try {
-      setResults((await quizlet.search(query.trim())).results);
+      setResults(await load());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const openStudyGoChapter = (id: number) => browse(async () => (await studygo.chapter(id)).lists.map(l => ({
+    key: `l${l.id}`, title: l.title, detail: l.words ?? undefined,
+    open: () => handleScrape(`https://studygo.com/nl/learn/lists/${l.id}/`),
+  })));
+  const openStudyGoBook = (id: number) => browse(async () => (await studygo.book(id)).chapters.map(c => ({
+    key: `c${c.id}`, title: c.title, open: () => openStudyGoChapter(c.id),
+  })));
+
+  const handleSearch = async () => {
+    if (!query.trim()) return;
+    if (source === 'studygo') {
+      return browse(async () => (await studygo.search(query.trim())).results.map(b => ({
+        key: `b${b.id}`, title: [b.title, b.subject].filter(Boolean).join(' · '), detail: b.grades, open: () => openStudyGoBook(b.id),
+      })));
+    }
+    setSearching(true);
+    setError('');
+    try {
+      setResults((await quizlet.search(query.trim())).results.map((r: QuizletSearchResult) => ({
+        key: r.id, title: r.title, detail: r.terms != null ? t('import.termCount', { count: r.terms }) : undefined,
+        open: () => handleScrape(r.url),
+      })));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -197,7 +227,11 @@ function QuizletImport() {
 
       <div className="space-y-2">
         <div className="flex gap-2">
-          <input className="input flex-1 min-w-0" placeholder={t('import.searchQuizlet')} value={query}
+          <select className="input w-auto shrink-0" value={source} onChange={e => { setSource(e.target.value as 'quizlet' | 'studygo'); setResults(null); }}>
+            <option value="quizlet">Quizlet</option>
+            <option value="studygo">StudyGo</option>
+          </select>
+          <input className="input flex-1 min-w-0" placeholder={t(source === 'studygo' ? 'import.searchStudyGo' : 'import.searchQuizlet')} value={query}
             onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === 'Enter' && !searching && handleSearch()} />
           <button className="btn btn-secondary flex items-center gap-2 shrink-0" onClick={handleSearch} disabled={searching || !query.trim()}>
             {searching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />} {t('import.search')}
@@ -207,10 +241,10 @@ function QuizletImport() {
           ? <p className="text-sm text-(--text-secondary)">{t('import.noResults')}</p>
           : <div className="max-h-72 overflow-y-auto rounded-lg border border-white/8 divide-y divide-white/5">
               {results.map(r => (
-                <button key={r.id} onClick={() => handleScrape(r.url)} disabled={scraping}
+                <button key={r.key} onClick={r.open} disabled={scraping || searching}
                   className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-(--bg-tertiary) transition-colors">
                   <span className="truncate">{r.title}</span>
-                  {r.terms != null && <span className="shrink-0 text-xs text-(--text-secondary)">{t('import.termCount', { count: r.terms })}</span>}
+                  {r.detail && <span className="shrink-0 text-xs text-(--text-secondary)">{r.detail}</span>}
                 </button>
               ))}
             </div>)}
