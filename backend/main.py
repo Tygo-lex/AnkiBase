@@ -701,12 +701,12 @@ class ClaudeTokenRequest(BaseModel):
 
 
 @app.get("/api/ai/links")
-async def ai_links(user: dict = Depends(require_auth)):
+async def ai_links(user: dict = Depends(require("import"))):
     return ai_link.links(user["user_id"])
 
 
 @app.put("/api/ai/links/claude")
-async def ai_link_claude(request: ClaudeTokenRequest, user: dict = Depends(require_auth)):
+async def ai_link_claude(request: ClaudeTokenRequest, user: dict = Depends(require("import"))):
     try:
         ai_link.set_claude_token(user["user_id"], request.token)
     except ValueError as e:
@@ -715,7 +715,7 @@ async def ai_link_claude(request: ClaudeTokenRequest, user: dict = Depends(requi
 
 
 @app.post("/api/ai/links/codex/start")
-async def ai_link_codex_start(user: dict = Depends(require_auth)):
+async def ai_link_codex_start(user: dict = Depends(require("import"))):
     try:
         return await ai_link.start_codex(user["user_id"])
     except (RuntimeError, OSError) as e:
@@ -723,12 +723,12 @@ async def ai_link_codex_start(user: dict = Depends(require_auth)):
 
 
 @app.get("/api/ai/links/codex/status")
-async def ai_link_codex_status(user: dict = Depends(require_auth)):
+async def ai_link_codex_status(user: dict = Depends(require("import"))):
     return {"linked": ai_link.codex_linked(user["user_id"])}
 
 
 @app.delete("/api/ai/links/{provider}")
-async def ai_unlink(provider: str, user: dict = Depends(require_auth)):
+async def ai_unlink(provider: str, user: dict = Depends(require("import"))):
     try:
         ai_link.unlink(user["user_id"], provider)
     except ValueError as e:
@@ -738,7 +738,7 @@ async def ai_unlink(provider: str, user: dict = Depends(require_auth)):
 
 @app.post("/api/ai/chat")
 async def ai_chat_send(provider: str = Form(...), message: str = Form(...), conversation_id: Optional[str] = Form(None),
-                       files: list[UploadFile] = File(default=[]), user: dict = Depends(require_auth)):
+                       files: list[UploadFile] = File(default=[]), user: dict = Depends(require("import"))):
     """One chat message to the user's own Claude or Codex; answers as server-sent events (`data: {json}`)."""
     if provider not in ai_link.PROVIDERS:
         raise HTTPException(status_code=400, detail="Unknown provider")
@@ -750,20 +750,27 @@ async def ai_chat_send(provider: str = Form(...), message: str = Form(...), conv
         raise HTTPException(status_code=400, detail="Empty message")
     if len(files) > ai_chat.MAX_FILES:
         raise HTTPException(status_code=400, detail=f"At most {ai_chat.MAX_FILES} files")
+    profile = get_active_account()
+    if not profile:
+        raise HTTPException(status_code=503, detail="You don't have a profile yet. Ask an admin to give you one.")
     conversation_id = conversation_id or ai_chat.new_conversation_id()
+    names, total = [], 0
     try:
         folder = ai_chat.workdir(user["user_id"], conversation_id)
-        names = []
         for f in files:
             data = await f.read(ai_chat.MAX_FILE_BYTES + 1)
-            if len(data) > ai_chat.MAX_FILE_BYTES:
+            total += len(data)
+            if len(data) > ai_chat.MAX_FILE_BYTES or total > 2 * ai_chat.MAX_FILE_BYTES:
                 raise HTTPException(status_code=413, detail=f"{f.filename} is too large")
-            names.append(ai_chat.save_upload(folder, f.filename or "", data))
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+            names.append(ai_chat.save_upload(folder, f.filename or "", data, user["user_id"]))
+    except (ValueError, HTTPException) as e:
+        for name in names:  # nothing half-saved stays behind
+            (folder / name).unlink(missing_ok=True)
+        raise e if isinstance(e, HTTPException) else HTTPException(status_code=400, detail=str(e))
 
     async def events():
-        async for event in ai_chat.stream_chat(user["user_id"], provider, message, conversation_id, names):
+        async for event in ai_chat.stream_chat(user["user_id"], provider, message, conversation_id, names,
+                                                profile["container_name"]):
             yield f"data: {json.dumps(event)}\n\n"
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

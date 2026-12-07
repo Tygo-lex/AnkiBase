@@ -1,5 +1,9 @@
 """Per-user links to a Claude or ChatGPT subscription, kept in AI_DATA_DIR/<user_id>/ (/data/ai in the container).
 
+Isolation: the backend (root) keeps tokens in files only it can read. Everything a CLI touches (home, config,
+chats) is owned by that user's own unprivileged uid and the CLI runs as that uid (see isolate()), so one
+user's CLI can't read another's files nor the server's data.
+
 Claude: a token from `claude setup-token`, in claude_token (mode 600), used as CLAUDE_CODE_OAUTH_TOKEN.
 Codex:  `codex login --device-auth` with CODEX_HOME=<user dir>/codex; auth.json there means linked."""
 import asyncio
@@ -11,17 +15,54 @@ from pathlib import Path
 AI_DIR = Path(os.getenv("AI_DATA_DIR", "/data/ai"))
 PROVIDERS = ("claude", "codex")
 CODEX_LOGIN = ["codex", "-c", 'cli_auth_credentials_store="file"', "login", "--device-auth"]
+LOGIN_TIMEOUT = 900  # the device code expires after 15 minutes
+RUN_UID_BASE = 10000
 _logins: dict[int, asyncio.subprocess.Process] = {}
 
 
+def run_uid(user_id: int) -> int:
+    return RUN_UID_BASE + int(user_id)
+
+
+def own(path: Path, user_id: int, mode: int) -> Path:
+    """Give a path to the user's uid (when we're root) with the mode."""
+    path.chmod(mode)
+    if os.geteuid() == 0:
+        os.chown(path, run_uid(user_id), run_uid(user_id))
+    return path
+
+
 def user_dir(user_id: int) -> Path:
+    """Root's folder for a user: 711, so the user's uid can walk through to its own subfolders but
+    can't list it or read root's files in it (claude_token)."""
+    AI_DIR.mkdir(parents=True, exist_ok=True)
+    AI_DIR.chmod(0o711)
     path = AI_DIR / str(int(user_id))
-    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path.mkdir(exist_ok=True)
+    path.chmod(0o711)
+    return path
+
+
+def sandbox_dir(user_id: int, *parts: str) -> Path:
+    """A folder (and the ones above it inside the user's folder) owned by the user's uid, mode 700."""
+    path = user_dir(user_id)
+    for part in parts:
+        path = path / part
+        path.mkdir(exist_ok=True)
+        own(path, user_id, 0o700)
     return path
 
 
 def codex_home(user_id: int) -> Path:
-    return user_dir(user_id) / "codex"
+    return sandbox_dir(user_id, "codex")
+
+
+def isolate(argv: list[str], user_id: int) -> list[str]:
+    """Run argv as the user's own unprivileged uid and gid, without groups or new privileges (as root only)."""
+    if os.geteuid() != 0:
+        return argv
+    uid = str(run_uid(user_id))
+    return ["setpriv", "--reuid", uid, "--regid", uid, "--clear-groups", "--no-new-privs", *argv]
 
 
 def get_claude_token(user_id: int) -> str | None:
@@ -57,7 +98,7 @@ def unlink(user_id: int, provider: str) -> None:
         (user_dir(user_id) / "claude_token").unlink(missing_ok=True)
     elif provider == "codex":
         _stop_login(user_id)
-        shutil.rmtree(codex_home(user_id), ignore_errors=True)
+        shutil.rmtree(user_dir(user_id) / "codex", ignore_errors=True)
     else:
         raise ValueError("Unknown provider")
 
@@ -74,11 +115,12 @@ async def start_codex(user_id: int, timeout: float = 30.0) -> dict:
     """Start the device login (a background process that ends when the user confirms in the browser)."""
     _stop_login(user_id)
     home = codex_home(user_id)
-    home.mkdir(parents=True, exist_ok=True, mode=0o700)
     proc = await asyncio.create_subprocess_exec(
-        *CODEX_LOGIN, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
-        env={**os.environ, "CODEX_HOME": str(home), "NO_COLOR": "1"})
+        *isolate(CODEX_LOGIN, user_id), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+        cwd=home, env={"PATH": os.environ.get("PATH", ""), "HOME": str(sandbox_dir(user_id, "home")),
+                       "CODEX_HOME": str(home), "NO_COLOR": "1"})
     _logins[user_id] = proc
+    asyncio.get_running_loop().call_later(LOGIN_TIMEOUT, lambda: proc.returncode is None and proc.kill())
     seen, found = "", None
     try:
         async with asyncio.timeout(timeout):

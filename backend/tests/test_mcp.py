@@ -70,3 +70,29 @@ def test_right_token_passes():
     with TestClient(mcp_server.make_app(TOKEN, FakeClient)) as http:
         assert http.post("/mcp", headers={**accept, "Authorization": f"Bearer {TOKEN}"}, json=init).status_code == 200
         assert http.post(f"/{TOKEN}/mcp", headers=accept, json=init).status_code == 200
+
+
+def test_scoped_token():
+    import time
+    t = mcp_server.mint_token(TOKEN, "mijn.profiel", 60)
+    assert mcp_server.check_token(TOKEN, t) == (True, "mijn.profiel")
+    assert mcp_server.check_token(TOKEN, TOKEN) == (True, None)
+    assert mcp_server.check_token("x" * 24, t)[0] is False  # signed with another secret
+    assert mcp_server.check_token(TOKEN, t.replace("mijn", "ander"))[0] is False  # profile can't be swapped
+    assert mcp_server.check_token(TOKEN, mcp_server.mint_token(TOKEN, "p", -1))[0] is False  # expired
+    assert mcp_server.check_token(TOKEN, "v1.9999999999.p.")[0] is False
+
+
+def test_scoped_token_picks_the_profile_and_is_not_valid_in_the_path():
+    seen = []
+
+    def factory():
+        seen.append(mcp_server.request_profile.get())
+        return FakeClient()
+    call_tool = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_decks", "arguments": {}}}
+    accept = {"Accept": "application/json, text/event-stream"}
+    t = mcp_server.mint_token(TOKEN, "profiel-a", 60)
+    with TestClient(mcp_server.make_app(TOKEN, factory)) as http:
+        assert http.post("/mcp", headers={**accept, "Authorization": f"Bearer {t}"}, json=call_tool).status_code == 200
+        assert http.post(f"/{t}/mcp", headers=accept, json=call_tool).status_code == 401
+    assert seen == ["profiel-a"]

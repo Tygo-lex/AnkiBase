@@ -18,15 +18,15 @@ def ai_dir(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("name,expected", [("../../x", "x"), ("..\\..\\x.pdf", "x.pdf"), ("/etc/passwd", "passwd"),
-                                           (".hidden", "hidden"), ("foto één.jpg", "foto_n.jpg"), ("", "bestand"), ("..", "bestand")])
+                                           (".hidden", "hidden"), ("naam.", "naam"), ("foto één.jpg", "foto_n.jpg"), ("", "bestand"), ("..", "bestand")])
 def test_safe_name(name, expected):
     assert ai_chat.safe_name(name) == expected
 
 
 def test_upload_stays_in_workdir(tmp_path):
     folder = ai_chat.workdir(1, CID)
-    assert ai_chat.save_upload(folder, "../../x", b"1") == "x"
-    assert ai_chat.save_upload(folder, "../../x", b"2") == "x_2"
+    assert ai_chat.save_upload(folder, "../../x", b"1", 1) == "x"
+    assert ai_chat.save_upload(folder, "../../x", b"2", 1) == "x_2"
     assert sorted(p.name for p in folder.iterdir()) == ["x", "x_2"]
     assert not (tmp_path / "x").exists() and not (tmp_path / "ai" / "x").exists()
 
@@ -50,6 +50,7 @@ def test_build_claude():
     assert config["mcpServers"]["anki"]["url"].endswith(":8001/mcp") and "m" * 24 not in json.dumps(argv)
     assert argv[argv.index("--allowedTools") + 1] == "mcp__anki__*"
     assert argv[argv.index("--tools") + 1] == "Read"
+    assert argv[argv.index("--allowedTools") + 2] == "Read(./**)" and argv[argv.index("--permission-mode") + 1] == "dontAsk"
     assert ai_chat.build_claude("hoi", "sess-1")[-2:] == ["--resume", "sess-1"]
 
 
@@ -63,14 +64,15 @@ def test_build_codex(tmp_path):
 
 def test_codex_config_and_env():
     ai_link.set_claude_token(1, TOKEN)
-    ai_link.codex_home(1).mkdir(parents=True)
     ai_chat.write_codex_config(1)
     toml = (ai_link.codex_home(1) / "config.toml").read_text()
     assert "[mcp_servers.anki]" in toml and 'bearer_token_env_var = "MCP_TOKEN"' in toml and "m" * 24 not in toml
-    env = ai_chat.cli_env(1, "claude")
+    env = ai_chat.cli_env(1, "claude", "run-token")
     assert env["CLAUDE_CODE_OAUTH_TOKEN"] == TOKEN and "CODEX_HOME" not in env
-    assert ai_chat.cli_env(2, "claude")["CLAUDE_CODE_OAUTH_TOKEN"] == ""  # user 2 can't get user 1's token
-    assert "ANTHROPIC_API_KEY" not in ai_chat.cli_env(1, "codex")
+    assert env["MCP_TOKEN"] == "run-token" and "m" * 24 not in json.dumps(env)  # never the main token
+    assert ai_chat.cli_env(2, "claude", "x")["CLAUDE_CODE_OAUTH_TOKEN"] == ""  # user 2 can't get user 1's token
+    assert "ANTHROPIC_API_KEY" not in ai_chat.cli_env(1, "codex", "x")
+    assert all(str(ai_link.user_dir(1)) in env[k] for k in ("HOME", "CLAUDE_CONFIG_DIR"))
 
 
 def test_translate_claude():
@@ -132,6 +134,40 @@ def test_stream_chat_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
 
     async def collect():
-        return [e async for e in ai_chat.stream_chat(1, "claude", "hallo", CID, [])]
+        return [e async for e in ai_chat.stream_chat(1, "claude", "hallo", CID, [], "profiel")]
     assert asyncio.run(collect()) == [{"type": "text", "text": "hoi"}, {"type": "done", "conversation_id": CID}]
     assert (ai_chat.workdir(1, CID) / ".session_claude").read_text() == "s9"
+
+
+def test_stream_chat_runs_the_cli_as_the_users_uid(tmp_path, monkeypatch):
+    ai_link.set_claude_token(5, TOKEN)
+    seen = []
+
+    async def fake_run(argv, env, cwd, timeout=None):
+        seen.append((argv, env, cwd))
+        return
+        yield
+    monkeypatch.setattr(ai_chat, "run_process", fake_run)
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    monkeypatch.setattr(os, "chown", lambda *a: None)
+
+    async def collect():
+        return [e async for e in ai_chat.stream_chat(5, "claude", "x", CID, [], "mijn-profiel")]
+    asyncio.run(collect())
+    argv, env, cwd = seen[0]
+    assert argv[:3] == ["setpriv", "--reuid", "10005"] and argv[7] == "claude"
+    assert cwd == ai_chat.workdir(5, CID)
+    from mcp_server import check_token
+    assert check_token("m" * 24, env["MCP_TOKEN"]) == (True, "mijn-profiel")
+
+
+def test_error_event_carries_conversation_id(tmp_path, monkeypatch):
+    ai_link.set_claude_token(1, TOKEN)
+    fake = tmp_path / "claude"
+    fake.write_text("#!/bin/sh\necho '{\"type\":\"result\",\"is_error\":true,\"result\":\"kapot\"}'\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+
+    async def collect():
+        return [e async for e in ai_chat.stream_chat(1, "claude", "x", CID, [], "p")]
+    assert asyncio.run(collect()) == [{"type": "error", "message": "kapot", "conversation_id": CID}]

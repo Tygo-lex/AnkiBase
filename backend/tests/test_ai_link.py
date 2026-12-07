@@ -1,4 +1,5 @@
 import asyncio
+import os
 import stat
 
 import pytest
@@ -24,7 +25,6 @@ def ai_dir(tmp_path, monkeypatch):
 
 def test_users_are_separate():
     ai_link.set_claude_token(1, TOKEN)
-    (ai_link.codex_home(2)).mkdir(parents=True)
     (ai_link.codex_home(2) / "auth.json").write_text("{}")
     assert ai_link.links(1) == {"claude": True, "codex": False}
     assert ai_link.links(2) == {"claude": False, "codex": True}
@@ -39,7 +39,26 @@ def test_token_never_in_links_and_file_is_private():
     ai_link.set_claude_token(1, TOKEN)
     assert TOKEN not in str(ai_link.links(1))
     assert stat.S_IMODE((ai_link.user_dir(1) / "claude_token").stat().st_mode) == 0o600
-    assert stat.S_IMODE(ai_link.user_dir(1).stat().st_mode) == 0o700
+    assert stat.S_IMODE(ai_link.user_dir(1).stat().st_mode) == 0o711  # walkable for the user's uid, not listable
+    assert stat.S_IMODE(ai_link.codex_home(1).stat().st_mode) == 0o700
+
+
+def test_isolate_runs_as_the_users_own_uid(monkeypatch):
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    argv = ai_link.isolate(["claude", "-p", "x"], 7)
+    assert argv[:7] == ["setpriv", "--reuid", "10007", "--regid", "10007", "--clear-groups", "--no-new-privs"]
+    assert argv[7:] == ["claude", "-p", "x"]
+    assert ai_link.isolate(["a"], 8)[2] == "10008"
+    monkeypatch.setattr(os, "geteuid", lambda: 1000)
+    assert ai_link.isolate(["a"], 7) == ["a"]
+
+
+def test_sandbox_dirs_are_chowned_to_the_users_uid(monkeypatch):
+    calls = []
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    monkeypatch.setattr(os, "chown", lambda path, uid, gid: calls.append((path.name, uid, gid)))
+    ai_link.sandbox_dir(3, "chats", "abc")
+    assert calls == [("chats", 10003, 10003), ("abc", 10003, 10003)]
 
 
 @pytest.mark.parametrize("bad", ["", "kort", "heeft spatie " + "x" * 30])

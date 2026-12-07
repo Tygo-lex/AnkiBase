@@ -25,7 +25,7 @@ ENV PYTHONUNBUFFERED=1 \
     APP_PORT=8000
 
 # git for pip's git requirements; Xvfb and Firefox's libraries for reading Quizlet sets.
-RUN apt-get update -q && apt-get install -y -q --no-install-recommends git curl xvfb \
+RUN apt-get update -q && apt-get install -y -q --no-install-recommends git curl xvfb util-linux \
         libgtk-3-0 libdbus-glib-1-2 libxt6 libasound2 libx11-xcb1 fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
@@ -47,6 +47,7 @@ COPY --from=web /src/frontend/dist ./static
 # backend/data; here that's in the volume.
 RUN rm -rf data venv .env ankibase.db && ln -s /data/app data && echo "$VERSION" > .version
 
+COPY docker-start.sh /usr/local/bin/docker-start.sh
 # Node and the CLIs; per-user logins and chats live in /data/ai.
 COPY --from=cli /usr/local/bin/node /usr/local/bin/node
 COPY --from=cli /opt/cli /opt/cli
@@ -58,5 +59,4 @@ VOLUME /data
 EXPOSE 8000 8001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s \
     CMD curl -fsS "http://127.0.0.1:${APP_PORT}/api/setup/status" >/dev/null || exit 1
-# The MCP server runs next to the backend when MCP_TOKEN is set.
-CMD ["sh", "-c", "mkdir -p /data/app /data/anki /data/ai && chmod 700 /data/ai && { [ -z \"$MCP_TOKEN\" ] || python -m mcp_server & } && exec uvicorn main:app --host 0.0.0.0 --port ${APP_PORT}"]
+CMD ["/usr/local/bin/docker-start.sh"]

@@ -1,7 +1,7 @@
 """Chat with the user's own Claude or ChatGPT subscription through the official CLIs (claude -p, codex exec),
 with AnkiBase's MCP server as the agent's tools. Streams the CLI's JSON lines as simplified events:
   {"type":"text","text"}  {"type":"tool","name"}  {"type":"deck","deck","added"}
-  {"type":"done","conversation_id"}  {"type":"error","message"}"""
+  {"type":"done","conversation_id"}  {"type":"error","message","conversation_id"}"""
 import asyncio
 import json
 import os
@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import AsyncIterator
 
 import ai_link
+from mcp_server import mint_token
 
 TIMEOUT = 600  # seconds per message; the CLI is killed after that
 MAX_FILES = 10
@@ -34,19 +35,17 @@ def workdir(user_id: int, conversation_id: str) -> Path:
     """The conversation's own folder under the user's: /data/ai/<user_id>/chats/<conversation_id>/."""
     if not CONVERSATION_ID.match(conversation_id):
         raise ValueError("Invalid conversation id")
-    path = ai_link.user_dir(user_id) / "chats" / conversation_id
-    path.mkdir(parents=True, exist_ok=True, mode=0o700)
-    return path
+    return ai_link.sandbox_dir(user_id, "chats", conversation_id)
 
 
 def safe_name(filename: str) -> str:
     """A file name that can't leave the folder: no directories, no leading dots, plain characters only."""
     name = re.split(r"[\\/]", filename or "")[-1]
-    name = re.sub(r"[^A-Za-z0-9._-]+", "_", name).lstrip(".")[:100]
+    name = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip(".")[:100]
     return name or "bestand"
 
 
-def save_upload(folder: Path, filename: str, data: bytes) -> str:
+def save_upload(folder: Path, filename: str, data: bytes, user_id: int) -> str:
     name = safe_name(filename)
     stem, dot, ext = name.rpartition(".") if "." in name else (name, "", "")
     n = 1
@@ -57,6 +56,7 @@ def save_upload(folder: Path, filename: str, data: bytes) -> str:
     if target.parent != folder.resolve():
         raise ValueError("Invalid file name")
     target.write_bytes(data)
+    ai_link.own(target, user_id, 0o600)
     return name
 
 
@@ -74,7 +74,7 @@ def build_claude(prompt: str, session: str | None) -> list[str]:
                                       "headers": {"Authorization": "Bearer ${MCP_TOKEN}"}}}}
     argv = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
             "--mcp-config", json.dumps(config), "--strict-mcp-config",
-            "--tools", "Read", "--allowedTools", "mcp__anki__*", "Read",
+            "--tools", "Read", "--allowedTools", "mcp__anki__*", "Read(./**)",
             "--permission-mode", "dontAsk", "--append-system-prompt", SYSTEM]
     return argv + ["--resume", session] if session else argv
 
@@ -91,18 +91,20 @@ def build_codex(prompt: str, session: str | None, folder: Path, images: list[str
 
 def write_codex_config(user_id: int) -> None:
     """The MCP server in this user's CODEX_HOME; the token is read from the environment."""
-    (ai_link.codex_home(user_id) / "config.toml").write_text(
+    path = ai_link.codex_home(user_id) / "config.toml"
+    path.write_text(
         f'sandbox_mode = "read-only"\n\n[mcp_servers.anki]\nurl = "{mcp_url()}"\nbearer_token_env_var = "MCP_TOKEN"\n'
         'default_tools_approval_mode = "approve"\n')
+    ai_link.own(path, user_id, 0o600)
 
 
-def cli_env(user_id: int, provider: str) -> dict:
-    """A small environment: no API keys or other secrets of the server."""
-    home = ai_link.user_dir(user_id)
-    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(home), "LANG": "C.UTF-8", "NO_COLOR": "1",
-           "MCP_TOKEN": os.getenv("MCP_TOKEN", "")}
+def cli_env(user_id: int, provider: str, mcp_token: str) -> dict:
+    """A small environment: no API keys or server secrets. mcp_token is the run's own scoped MCP token."""
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(ai_link.sandbox_dir(user_id, "home")), "LANG": "C.UTF-8",
+           "NO_COLOR": "1", "MCP_TOKEN": mcp_token}
     if provider == "claude":
-        env.update(CLAUDE_CONFIG_DIR=str(home / "claude"), CLAUDE_CODE_OAUTH_TOKEN=ai_link.get_claude_token(user_id) or "")
+        env.update(CLAUDE_CONFIG_DIR=str(ai_link.sandbox_dir(user_id, "claude")),
+                   CLAUDE_CODE_OAUTH_TOKEN=ai_link.get_claude_token(user_id) or "")
     else:
         env["CODEX_HOME"] = str(ai_link.codex_home(user_id))
     return env
@@ -186,7 +188,8 @@ async def run_process(argv: list[str], env: dict, cwd: Path, timeout: float = No
         raise RuntimeError(f"exit code {proc.returncode}")
 
 
-async def stream_chat(user_id: int, provider: str, message: str, conversation_id: str, files: list[str]) -> AsyncIterator[dict]:
+async def stream_chat(user_id: int, provider: str, message: str, conversation_id: str, files: list[str],
+                      profile: str) -> AsyncIterator[dict]:
     folder = workdir(user_id, conversation_id)
     session_file = folder / f".session_{provider}"
     session = session_file.read_text().strip() if session_file.exists() else None
@@ -197,11 +200,11 @@ async def stream_chat(user_id: int, provider: str, message: str, conversation_id
         write_codex_config(user_id)
         images = [f for f in files if f.lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp"))]
         argv, translate = build_codex(prompt, session, folder, images), translate_codex
-    env, state, failed = cli_env(user_id, provider), {}, False
+    env, state, failed = cli_env(user_id, provider, mint_token(os.getenv("MCP_TOKEN", ""), profile, TIMEOUT + 60)), {}, False
     secrets = [s for s in (env.get("CLAUDE_CODE_OAUTH_TOKEN"), env["MCP_TOKEN"]) if s]
-    clean = lambda text: _scrub(text, secrets)
+    clean = lambda text: _scrub(text, secrets)[:500]
     try:
-        async for line in run_process(argv, env, folder):
+        async for line in run_process(ai_link.isolate(argv, user_id), env, folder):
             try:
                 msg = json.loads(line)
             except ValueError:
@@ -209,15 +212,16 @@ async def stream_chat(user_id: int, provider: str, message: str, conversation_id
             for event in translate(msg, state):
                 if event["type"] == "error":
                     failed = True
-                    event["message"] = clean(event["message"])
+                    event.update(message=clean(event["message"]), conversation_id=conversation_id)
                 yield event
     except TimeoutError:
         failed = True
-        yield {"type": "error", "message": f"The AI took longer than {int(TIMEOUT // 60)} minutes and was stopped"}
+        yield {"type": "error", "conversation_id": conversation_id,
+               "message": f"The AI took longer than {int(TIMEOUT // 60)} minutes and was stopped"}
     except (RuntimeError, OSError) as e:
         if not failed:
             failed = True
-            yield {"type": "error", "message": clean(f"The AI could not run ({e})")}
+            yield {"type": "error", "conversation_id": conversation_id, "message": clean(f"The AI could not run ({e})")}
     if state.get("session"):
         session_file.write_text(state["session"])
     if not failed:

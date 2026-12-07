@@ -1,11 +1,16 @@
 """MCP server for AnkiBase: Anki tools over streamable HTTP at /mcp (python -m mcp_server).
 
 Needs MCP_TOKEN: callers send `Authorization: Bearer <token>`, or use /<token>/mcp as the URL.
+The chat's CLIs get a short-lived token of their own, made by mint_token(): it names the Anki profile of the
+chat's user and the server then works on that profile only; the main token never reaches a CLI.
 MCP_PORT (default 8001) and MCP_HOST (default 127.0.0.1; the container sets 0.0.0.0) pick the address.
 MCP_PROFILE names the Anki profile to work on; by default it's the server's active one."""
+import contextvars
+import hashlib
 import hmac
 import os
-from typing import Callable, Optional
+import time
+from typing import Callable
 
 import uvicorn
 from mcp.server.fastmcp import FastMCP
@@ -21,11 +26,37 @@ from term_cards import add_term_cards
 class TermCard(BaseModel):
     term: str
     definition: str
-    image_url: Optional[str] = None  # http(s) URL or data: URL
+
+
+# The profile of the request's scoped token (None: the main token, so MCP_PROFILE or the active one).
+request_profile: contextvars.ContextVar = contextvars.ContextVar("mcp_request_profile", default=None)
+
+
+def _sign(master: str, expires: str, profile: str) -> str:
+    return hmac.new(master.encode(), f"{expires}.{profile}".encode(), hashlib.sha256).hexdigest()
+
+
+def mint_token(master: str, profile: str, ttl: int) -> str:
+    """A token for one profile that stops working after ttl seconds: v1.<expires>.<profile>.<hmac>."""
+    expires = str(int(time.time()) + ttl)
+    return f"v1.{expires}.{profile}.{_sign(master, expires, profile)}"
+
+
+def check_token(master: str, candidate: str) -> tuple[bool, str | None]:
+    """(valid, profile): the main token gives (True, None), a minted one (True, its profile)."""
+    if master and hmac.compare_digest(candidate.encode(), master.encode()):
+        return True, None
+    version, _, rest = candidate.partition(".")
+    expires, _, rest = rest.partition(".")
+    profile, _, signature = rest.rpartition(".")
+    if (master and version == "v1" and expires.isdigit() and profile and int(expires) >= time.time()
+            and hmac.compare_digest(signature.encode(), _sign(master, expires, profile).encode())):
+        return True, profile
+    return False, None
 
 
 def default_client() -> AnkiConnectClient:
-    profile = os.getenv("MCP_PROFILE")
+    profile = request_profile.get() or os.getenv("MCP_PROFILE")
     if not profile:
         from database import get_active_account
         account = get_active_account()
@@ -83,29 +114,32 @@ def build_server(get_client: Callable[[], AnkiConnectClient] = default_client) -
 
 
 class TokenAuth:
-    """401 unless the request carries the token, as a Bearer header or as the first path segment."""
+    """401 unless the request carries a valid token: as a Bearer header, or as the first path segment
+    (/<token>/mcp). The path form stays because the Claude.ai and ChatGPT connectors can't set headers;
+    that's why the path is never logged (see access_log=False below)."""
 
     def __init__(self, app, token: str):
         self.app = app
         self.token = token
 
-    def _ok(self, candidate: str) -> bool:
-        return bool(self.token) and hmac.compare_digest(candidate.encode(), self.token.encode())
-
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         auth = dict(scope["headers"]).get(b"authorization", b"").decode()
-        ok = auth.startswith("Bearer ") and self._ok(auth[7:].strip())
+        ok, profile = check_token(self.token, auth[7:].strip()) if auth.startswith("Bearer ") else (False, None)
         if not ok:
             first, _, rest = scope["path"].lstrip("/").partition("/")
-            if self._ok(first):
+            if check_token(self.token, first)[0] and first == self.token:  # the path form is for the main token only
                 scope = {**scope, "path": "/" + rest, "raw_path": ("/" + rest).encode()}
                 ok = True
         if not ok:
             return await JSONResponse({"error": "unauthorized"}, status_code=401,
                                       headers={"WWW-Authenticate": "Bearer"})(scope, receive, send)
-        await self.app(scope, receive, send)
+        reset = request_profile.set(profile)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            request_profile.reset(reset)
 
 
 def make_app(token: str, get_client: Callable[[], AnkiConnectClient] = default_client):
@@ -117,4 +151,4 @@ if __name__ == "__main__":
     if len(token) < 16:
         raise SystemExit("MCP_TOKEN is not set (at least 16 characters)")
     uvicorn.run(make_app(token), host=os.getenv("MCP_HOST", "127.0.0.1"), port=int(os.getenv("MCP_PORT", "8001")),
-                log_level="warning")
+                log_level="warning", access_log=False)
