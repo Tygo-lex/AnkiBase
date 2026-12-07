@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Trans, useTranslation } from 'react-i18next';
+import i18n from 'i18next';
 import { X, Layers, BookOpen, Plus, Clock, ArrowRight, PlayCircle } from 'lucide-react';
 import FlashcardsIcon from '../assets/icons/brand-flashcards.svg?react';
 import LearnIcon from '../assets/icons/brand-learn.svg?react';
@@ -7,12 +9,13 @@ import TestIcon from '../assets/icons/brand-test.svg?react';
 import WriteIcon from '../assets/icons/brand-write.svg?react';
 import { decks, quizlet, stories, studySessions, type DeckStats, type SessionKind, type StudySession } from '../api';
 
+/** `label` is a translation key. */
 const KIND: Record<SessionKind, { label: string; Icon: React.ComponentType<React.SVGProps<SVGSVGElement>> }> = {
-  'quizlet-learn': { label: 'Learn', Icon: LearnIcon },
-  'quizlet-flashcards': { label: 'Flashcards', Icon: FlashcardsIcon },
-  'quizlet-test': { label: 'Practice test', Icon: TestIcon },
-  anki: { label: 'Anki review', Icon: Layers },
-  reading: { label: 'Reading', Icon: BookOpen },
+  'quizlet-learn': { label: 'studyHub.kind.learn', Icon: LearnIcon },
+  'quizlet-flashcards': { label: 'studyHub.kind.flashcards', Icon: FlashcardsIcon },
+  'quizlet-test': { label: 'studyHub.kind.test', Icon: TestIcon },
+  anki: { label: 'studyHub.kind.anki', Icon: Layers },
+  reading: { label: 'studyHub.kind.reading', Icon: BookOpen },
 };
 
 function linkFor(s: StudySession): string {
@@ -31,18 +34,19 @@ function ago(ts: string, now: number): string {
   const t = Date.parse(ts.replace(' ', 'T') + 'Z');
   if (Number.isNaN(t)) return '';
   const m = Math.max(0, Math.round((now - t) / 60000));
-  if (m < 1) return 'just now';
-  if (m < 60) return `${m} min ago`;
+  if (m < 1) return i18n.t('studyHub.justNow');
+  if (m < 60) return i18n.t('studyHub.minAgo', { n: m });
   const h = Math.round(m / 60);
-  if (h < 24) return `${h} h ago`;
+  if (h < 24) return i18n.t('studyHub.hAgo', { n: h });
   const d = Math.round(h / 24);
-  return d === 1 ? 'yesterday' : `${d} days ago`;
+  return d === 1 ? i18n.t('studyHub.yesterday') : i18n.t('studyHub.daysAgo', { n: d });
 }
 
 const due = (s?: DeckStats) => (s ? s.new_count + s.learn_count + s.review_count : 0);
 
 /** The Study tab: everything you can pick back up, plus Anki decks with cards due. */
 export function StudyHub() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [sessions, setSessions] = useState<StudySession[]>([]);
@@ -99,31 +103,33 @@ export function StudyHub() {
     <div className="space-y-8">
       <section className="space-y-3">
         <div>
-          <h2 className="text-xl font-bold">Continue where you left off</h2>
-          <p className="text-sm text-(--text-secondary)">Anything you started is saved here, even if you leave the app.</p>
+          <h2 className="text-xl font-bold">{t('studyHub.title')}</h2>
+          <p className="text-sm text-(--text-secondary)">{t('studyHub.hint')}</p>
         </div>
         {sessions.length === 0 ? (
           <div className="card text-center py-10 space-y-2">
             <PlayCircle className="w-8 h-8 mx-auto text-(--text-secondary)" />
             <p className="text-sm text-(--text-secondary)">
-              Nothing in progress. Start a deck from the <Link to="/" className="text-(--accent) hover-underline">Decks</Link> tab
-              or open a story in <Link to="/reading" className="text-(--accent) hover-underline">Reading</Link>.
+              <Trans i18nKey="studyHub.nothing" components={{
+                decks: <Link to="/" className="text-(--accent) hover-underline" />,
+                reading: <Link to="/reading" className="text-(--accent) hover-underline" />,
+              }} />
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 anim-stagger">
             {sessions.map(s => {
               const isWrite = s.kind === 'quizlet-learn' && !!s.detail?.startsWith('Write');
-              const { label, Icon } = isWrite ? { label: 'Write', Icon: WriteIcon } : KIND[s.kind];
+              const { label, Icon } = isWrite ? { label: 'studyHub.kind.write', Icon: WriteIcon } : KIND[s.kind];
               const pct = s.progress_total > 0 ? Math.min(100, (s.progress_done / s.progress_total) * 100) : 0;
               const liveDue = s.kind === 'anki' ? due(ankiStats.get(s.ref_id)) : null;
-              const detail = s.kind === 'anki' && ankiDecks ? (liveDue ? `${liveDue} due now` : 'All caught up') : s.detail;
+              const detail = s.kind === 'anki' && ankiDecks ? (liveDue ? t('studyHub.dueNow', { n: liveDue }) : t('studyHub.caughtUp')) : s.detail;
               return (
                 <div key={`${s.kind}-${s.ref_id}`} role="link" tabIndex={0}
                   onClick={() => navigate(linkFor(s))}
                   onKeyDown={e => { if (e.key === 'Enter') navigate(linkFor(s)); }}
                   className="group relative rounded-xl bg-(--bg-secondary) hover:bg-(--bg-tertiary) transition-colors p-4 cursor-pointer flex flex-col gap-3">
-                  <button onClick={e => { e.stopPropagation(); dismiss(s); }} title="Remove from list"
+                  <button onClick={e => { e.stopPropagation(); dismiss(s); }} title={t('studyHub.remove')}
                     className="absolute top-2.5 right-2.5 p-1 rounded-md text-(--text-secondary) opacity-60 sm:opacity-0 group-hover:opacity-100 hover:text-white hover:bg-white/10 transition">
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -132,8 +138,8 @@ export function StudyHub() {
                       <Icon className="w-5 h-5" style={{ color: 'var(--accent)' }} />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[11px] uppercase tracking-wider font-semibold text-(--text-secondary)">{label}</p>
-                      <p className="font-semibold truncate">{s.title || 'Untitled'}</p>
+                      <p className="text-[11px] uppercase tracking-wider font-semibold text-(--text-secondary)">{t(label)}</p>
+                      <p className="font-semibold truncate">{s.title || t('studyHub.untitled')}</p>
                     </div>
                   </div>
                   <div className="space-y-1.5 mt-auto">
@@ -155,11 +161,11 @@ export function StudyHub() {
       {ankiDecks && (
         <section className="space-y-3">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-xl font-bold">Due in Anki</h2>
-            <Link to="/" className="text-sm text-(--text-secondary) hover-accent">All decks</Link>
+            <h2 className="text-xl font-bold">{t('studyHub.dueInAnki')}</h2>
+            <Link to="/" className="text-sm text-(--text-secondary) hover-accent">{t('studyHub.allDecks')}</Link>
           </div>
           {ankiDecks.length === 0 ? (
-            <div className="card text-center py-6 text-sm text-(--text-secondary)">You’re all caught up — no Anki cards due.</div>
+            <div className="card text-center py-6 text-sm text-(--text-secondary)">{t('studyHub.allCaughtUp')}</div>
           ) : (
             <div className="space-y-2">
               {ankiDecks.slice(0, 8).map(d => {

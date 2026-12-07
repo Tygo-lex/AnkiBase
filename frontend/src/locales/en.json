@@ -1304,5 +1304,50 @@
     "offline": "Offline",
     "updateAvailable": "Update available",
     "update": "Update"
+  },
+  "studyHub": {
+    "kind": {
+      "learn": "Learn",
+      "flashcards": "Flashcards",
+      "test": "Practice test",
+      "anki": "Anki review",
+      "reading": "Reading",
+      "write": "Write"
+    },
+    "justNow": "just now",
+    "minAgo": "{{n}} min ago",
+    "hAgo": "{{n}} h ago",
+    "yesterday": "yesterday",
+    "daysAgo": "{{n}} days ago",
+    "title": "Continue where you left off",
+    "hint": "Anything you started is saved here, even if you leave the app.",
+    "nothing": "Nothing in progress. Start a deck from the <decks>Decks</decks> tab\nor open a story in <reading>Reading</reading>.",
+    "dueNow": "{{n}} due now",
+    "caughtUp": "All caught up",
+    "remove": "Remove from list",
+    "untitled": "Untitled",
+    "dueInAnki": "Due in Anki",
+    "allDecks": "All decks",
+    "allCaughtUp": "You’re all caught up — no Anki cards due."
+  },
+  "study": {
+    "noDeck": "This deck no longer exists.",
+    "noAnki": "Could not reach Anki",
+    "loadFailed": "Could not load the deck",
+    "saveFailed": "Could not save the answer",
+    "left": "{{n}} left",
+    "backToDecks": "Back to decks",
+    "countsTitle": "New · Learning · Review",
+    "undoTitle": "Undo (Ctrl+Z)",
+    "tryAgain": "Try again",
+    "congrats": "Congratulations! You’ve finished this deck for now.",
+    "reviewedThisSession_one": "{{count}} card reviewed this session. ",
+    "reviewedThisSession_other": "{{count}} cards reviewed this session. ",
+    "comeBack": "New cards and reviews come back tomorrow.",
+    "studyHub": "Study hub",
+    "replay": "Replay audio (R)",
+    "showAnswer": "Show answer",
+    "space": "Space",
+    "legacy": "Anki’s reviewer isn’t available, so cards are picked by due date (daily limits aren’t applied)."
   }
 }

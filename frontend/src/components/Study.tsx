@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Undo2, Volume2, PartyPopper, Loader2, AlertTriangle } from 'lucide-react';
 import { ankiStudy, decks, review, type ReviewCard, type ReviewState } from '../api';
 import { useSessionSaver } from '../hooks/useSessionSaver';
@@ -11,10 +12,10 @@ import { ModeGrid, type StudyMode } from './quizlet/ModeGrid';
 
 /** Again / Hard / Good / Easy — same colors as the stats page. */
 const BUTTONS: Record<number, { label: string; color: string }> = {
-  1: { label: 'Again', color: '#e66767' },
-  2: { label: 'Hard', color: '#9085e9' },
-  3: { label: 'Good', color: '#008300' },
-  4: { label: 'Easy', color: '#3987e5' },
+  1: { label: 'stats.button.again', color: '#e66767' },
+  2: { label: 'stats.button.hard', color: '#9085e9' },
+  3: { label: 'stats.button.good', color: '#008300' },
+  4: { label: 'stats.button.easy', color: '#3987e5' },
 };
 
 const soundsIn = (s: string) => [...s.matchAll(/\[sound:([^\]]+)\]/g)].map(m => m[1]);
@@ -33,6 +34,7 @@ export function Study() {
 }
 
 function Reviewer({ deckId }: { deckId: number }) {
+  const { t } = useTranslation();
   const [deck, setDeck] = useState<string | null>(null);
   const [state, setState] = useState<ReviewState | null>(null);
   const [revealed, setRevealed] = useState(false);
@@ -49,14 +51,14 @@ function Reviewer({ deckId }: { deckId: number }) {
   useEffect(() => {
     decks.names().then(d => {
       const name = Object.entries(d.decks).find(([, v]) => v === deckId)?.[0];
-      if (name) setDeck(name); else setError('This deck no longer exists.');
-    }).catch(e => setError(e instanceof Error ? e.message : 'Could not reach Anki'));
-  }, [deckId]);
+      if (name) setDeck(name); else setError(t('study.noDeck'));
+    }).catch(e => setError(e instanceof Error ? e.message : t('study.noAnki')));
+  }, [deckId, t]);
 
   const load = useCallback((name: string) => {
     review.current(name).then(s => { setState(s); setRevealed(false); setError(null); })
-      .catch(e => setError(e instanceof Error ? e.message : 'Could not load the deck'));
-  }, []);
+      .catch(e => setError(e instanceof Error ? e.message : t('study.loadFailed')));
+  }, [t]);
   useEffect(() => { if (deck) load(deck); }, [deck, load]);
 
   const card = state?.card ?? null;
@@ -106,12 +108,12 @@ function Reviewer({ deckId }: { deckId: number }) {
       setState(next);
       setRevealed(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the answer');
+      setError(e instanceof Error ? e.message : t('study.saveFailed'));
     } finally {
       setBusy(false);
       setTimeout(() => setFlash(null), 250);
     }
-  }, [card, deck, revealed, busy]);
+  }, [card, deck, revealed, busy, t]);
 
   const undo = useCallback(async () => {
     if (!deck || busy || reviewed === 0) return;
@@ -147,26 +149,26 @@ function Reviewer({ deckId }: { deckId: number }) {
     if (!state.card) { session.remove(); return; }
     if (reviewed === 0) return;
     const left = state.counts.new + state.counts.learn + state.counts.review;
-    session.save({ title: deck, detail: `${left} left`, progress_done: reviewed, progress_total: reviewed + left });
-  }, [deck, state, reviewed, session]);
+    session.save({ title: deck, detail: t('study.left', { n: left }), progress_done: reviewed, progress_total: reviewed + left });
+  }, [deck, state, reviewed, session, t]);
 
   // --- render ---------------------------------------------------------------------------
   const crumbs = deck?.split('::') ?? [];
   const header = (
     <div className="flex items-center gap-3">
-      <Link to="/" className="icon-btn shrink-0" title="Back to decks"><ArrowLeft className="w-4 h-4" /></Link>
+      <Link to="/" className="icon-btn shrink-0" title={t('study.backToDecks')}><ArrowLeft className="w-4 h-4" /></Link>
       <div className="min-w-0 flex-1">
         {crumbs.length > 1 && <p className="text-[11px] text-(--text-secondary) truncate">{crumbs.slice(0, -1).join(' › ')}</p>}
         <p className="font-semibold truncate">{crumbs[crumbs.length - 1] ?? '…'}</p>
       </div>
       {state && (
-        <div className="flex items-center gap-2.5 text-sm font-semibold tabular-nums" title="New · Learning · Review">
+        <div className="flex items-center gap-2.5 text-sm font-semibold tabular-nums" title={t('study.countsTitle')}>
           <span style={{ color: '#3987e5' }}>{state.counts.new}</span>
           <span style={{ color: '#e66767' }}>{state.counts.learn}</span>
           <span style={{ color: '#199e70' }}>{state.counts.review}</span>
         </div>
       )}
-      <button onClick={undo} disabled={!reviewed || busy} title="Undo (Ctrl+Z)" className="icon-btn shrink-0 disabled:opacity-30"><Undo2 className="w-4 h-4" /></button>
+      <button onClick={undo} disabled={!reviewed || busy} title={t('study.undoTitle')} className="icon-btn shrink-0 disabled:opacity-30"><Undo2 className="w-4 h-4" /></button>
     </div>
   );
   // The mode tiles step aside once you start reviewing.
@@ -180,7 +182,7 @@ function Reviewer({ deckId }: { deckId: number }) {
         <div className="card text-center space-y-3 py-10 anim-pop">
           <AlertTriangle className="w-8 h-8 mx-auto text-(--warning)" />
           <p>{error}</p>
-          {deck && <button onClick={() => load(deck)} className="btn btn-primary">Try again</button>}
+          {deck && <button onClick={() => load(deck)} className="btn btn-primary">{t('study.tryAgain')}</button>}
         </div>
       </div>
     );
@@ -204,14 +206,14 @@ function Reviewer({ deckId }: { deckId: number }) {
         <div className="card text-center space-y-4 py-14 anim-pop">
           <PartyPopper className="w-10 h-10 mx-auto text-(--accent)" />
           <div>
-            <h2 className="text-xl font-bold">Congratulations! You’ve finished this deck for now.</h2>
+            <h2 className="text-xl font-bold">{t('study.congrats')}</h2>
             <p className="text-sm text-(--text-secondary) mt-1">
-              {reviewed ? `${reviewed} ${reviewed === 1 ? 'card' : 'cards'} reviewed this session. ` : ''}New cards and reviews come back tomorrow.
+              {reviewed ? t('study.reviewedThisSession', { count: reviewed }) : ''}{t('study.comeBack')}
             </p>
           </div>
           <div className="flex justify-center gap-2">
-            <Link to="/" className="btn btn-primary">Back to decks</Link>
-            <Link to="/study" className="btn btn-secondary">Study hub</Link>
+            <Link to="/" className="btn btn-primary">{t('study.backToDecks')}</Link>
+            <Link to="/study" className="btn btn-secondary">{t('study.studyHub')}</Link>
           </div>
         </div>
       </div>
@@ -233,7 +235,7 @@ function Reviewer({ deckId }: { deckId: number }) {
             onPlay: (i, side) => { const f = sounds[i]; if (f) playQueue([f]); else if (side === 'q') playQueue(sounds.slice(0, qSoundCount)); },
           }} />
         {sounds.length > 0 && (
-          <button onClick={() => playQueue(revealed ? sounds : sounds.slice(0, qSoundCount))} title="Replay audio (R)"
+          <button onClick={() => playQueue(revealed ? sounds : sounds.slice(0, qSoundCount))} title={t('study.replay')}
             className="absolute top-3 right-3 icon-btn"><Volume2 className="w-4 h-4" /></button>
         )}
         {busy && <div className="absolute inset-0 bg-(--bg-secondary)/40 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin" /></div>}
@@ -243,7 +245,7 @@ function Reviewer({ deckId }: { deckId: number }) {
       <div className="answer-bar fixed sm:static bottom-0 left-0 right-0 px-4 sm:px-0 pt-3 sm:pt-0 z-30 bg-(--bg-primary)/95 sm:bg-transparent backdrop-blur sm:backdrop-blur-none">
         {!revealed ? (
           <button onClick={reveal} className="btn btn-primary w-full h-14 text-base font-semibold">
-            Show answer <span className="opacity-60 text-xs ml-1.5 hidden sm:inline">Space</span>
+            {t('study.showAnswer')} <span className="opacity-60 text-xs ml-1.5 hidden sm:inline">{t('study.space')}</span>
           </button>
         ) : (
           <div className="grid gap-2 anim-rise" style={{ gridTemplateColumns: `repeat(${card.buttons.length}, minmax(0,1fr))` }}>
@@ -253,7 +255,7 @@ function Reviewer({ deckId }: { deckId: number }) {
                 <button key={ease} onClick={() => answer(ease)} disabled={busy}
                   className="answer-btn h-14 rounded-xl flex flex-col items-center justify-center gap-0.5 font-semibold text-sm active:scale-[0.97] transition disabled:opacity-60"
                   style={{ '--btn': b.color } as React.CSSProperties}>
-                  <span className="answer-btn-label">{b.label}</span>
+                  <span className="answer-btn-label">{t(b.label)}</span>
                   <span className="text-[11px] font-normal text-(--text-secondary) tabular-nums">{labels[i] ?? ''}<span className="hidden sm:inline opacity-60">{labels[i] ? ' · ' : ''}{ease}</span></span>
                 </button>
               );
@@ -263,7 +265,7 @@ function Reviewer({ deckId }: { deckId: number }) {
       </div>
 
       {state.mode === 'legacy' && (
-        <p className="text-[11px] text-(--text-secondary) text-center">Anki’s reviewer isn’t available, so cards are picked by due date (daily limits aren’t applied).</p>
+        <p className="text-[11px] text-(--text-secondary) text-center">{t('study.legacy')}</p>
       )}
     </div>
   );
