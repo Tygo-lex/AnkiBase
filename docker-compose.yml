@@ -8,8 +8,12 @@ services:
     restart: unless-stopped
     ports:
       - "8000:8000"
+      - "8001:8001"
     volumes:
       - ./data:/data
+    environment:
+      # Secret for the MCP server (port 8001); without it the server doesn't start. Set it in .env.
+      MCP_TOKEN: ${MCP_TOKEN:-}
     # Lets AnkiBase reach AI servers on this machine (e.g. Ollama) at http://host.docker.internal:11434.
     extra_hosts:
       - "host.docker.internal:host-gateway"
