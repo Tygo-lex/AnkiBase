@@ -287,7 +287,7 @@ export function Decks() {
         <h2 className="text-xl font-bold flex-1">
           {currentPath.length > 0 ? currentPath[currentPath.length - 1] : t('decks.myAnkiDecks')}
         </h2>
-        <button className="btn btn-secondary" onClick={() => navigate('/maker')}>
+        <button className="btn btn-secondary inline-flex items-center gap-2 whitespace-nowrap" onClick={() => navigate('/maker')}>
           <Plus className="w-4 h-4" /> {t('maker.newDeck')}
         </button>
       </div>
@@ -411,7 +411,7 @@ export function Decks() {
       {currentPath.length === 0 && showQuizlet && quizletDecks.length > 0 && (
         <div className="card flex flex-col sm:flex-row sm:items-center gap-3">
           <p className="flex-1 text-sm">{migrateResult ?? t('decks.migrateQuizlet', { count: quizletDecks.length })}</p>
-          <button className="btn btn-primary shrink-0" disabled={migrating} onClick={migrateQuizlet}>
+          <button className="btn btn-primary shrink-0 inline-flex items-center gap-2 whitespace-nowrap" disabled={migrating} onClick={migrateQuizlet}>
             {migrating && <Loader2 className="w-4 h-4 animate-spin" />} {t('decks.migrateQuizletButton')}
           </button>
         </div>

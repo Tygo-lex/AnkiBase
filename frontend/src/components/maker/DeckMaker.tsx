@@ -103,8 +103,8 @@ export function DeckMaker() {
         </div>
         {mode === 'simple' && (
           <>
-            <button className="btn btn-secondary" disabled={busy} onClick={() => save(false)}>{existing ? t('maker.save') : t('maker.create')}</button>
-            <button className="btn btn-primary" disabled={busy} onClick={() => save(true)}>
+            <button className="btn btn-secondary inline-flex items-center justify-center gap-2 whitespace-nowrap" disabled={busy} onClick={() => save(false)}>{existing ? t('maker.save') : t('maker.create')}</button>
+            <button className="btn btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap" disabled={busy} onClick={() => save(true)}>
               {busy && <Loader2 className="w-4 h-4 animate-spin" />} {t('maker.createAndPractise')}
             </button>
           </>

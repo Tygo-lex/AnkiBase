@@ -61,8 +61,8 @@ export function AdvancedEditor({ deck, notes, onSaved }: { deck: string; notes: 
         </label>
         {error && <p className="text-sm text-red-400">{error}</p>}
         <div className="flex justify-end gap-2">
-          {editing && <button className="btn btn-secondary" onClick={() => startNew()}>{t('common.cancel')}</button>}
-          <button className="btn btn-primary" onClick={save} disabled={busy || !Object.values(fields).some(v => v.trim())}>
+          {editing && <button className="btn btn-secondary inline-flex items-center justify-center gap-2 whitespace-nowrap" onClick={() => startNew()}>{t('common.cancel')}</button>}
+          <button className="btn btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap" onClick={save} disabled={busy || !Object.values(fields).some(v => v.trim())}>
             {busy && <Loader2 className="w-4 h-4 animate-spin" />}
             {editing ? t('maker.saveNote') : t('maker.addNote')}
           </button>

@@ -58,7 +58,7 @@ export function SimpleEditor({ rows, setRows, readOnly, onDelete, onOpenAdvanced
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <button className="btn btn-secondary" onClick={() => setPasting(p => !p)}>
+        <button className="btn btn-secondary inline-flex items-center justify-center gap-2 whitespace-nowrap" onClick={() => setPasting(p => !p)}>
           <Plus className="w-4 h-4" /> {t('maker.import')}
         </button>
         <div className="flex-1" />
@@ -74,8 +74,8 @@ export function SimpleEditor({ rows, setRows, readOnly, onDelete, onOpenAdvanced
           <textarea value={paste} onChange={e => setPaste(e.target.value)} rows={6} autoFocus
             className="input w-full font-mono text-sm" placeholder={'hond\tdog\nkat\tcat'} />
           <div className="flex justify-end gap-2">
-            <button className="btn btn-secondary" onClick={() => setPasting(false)}>{t('common.cancel')}</button>
-            <button className="btn btn-primary" onClick={importPaste} disabled={!parsePaste(paste).length}>
+            <button className="btn btn-secondary inline-flex items-center justify-center gap-2 whitespace-nowrap" onClick={() => setPasting(false)}>{t('common.cancel')}</button>
+            <button className="btn btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap" onClick={importPaste} disabled={!parsePaste(paste).length}>
               {t('maker.importRows', { count: parsePaste(paste).length })}
             </button>
           </div>
@@ -113,7 +113,7 @@ export function SimpleEditor({ rows, setRows, readOnly, onDelete, onOpenAdvanced
         <div className="card space-y-2">
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm text-(--text-secondary)">{t('maker.otherNotes', { count: readOnly.length })}</p>
-            <button className="btn btn-secondary" onClick={onOpenAdvanced}>{t('maker.openAdvanced')}</button>
+            <button className="btn btn-secondary inline-flex items-center justify-center gap-2 whitespace-nowrap" onClick={onOpenAdvanced}>{t('maker.openAdvanced')}</button>
           </div>
         </div>
       )}
