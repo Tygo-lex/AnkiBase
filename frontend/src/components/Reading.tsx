@@ -13,6 +13,8 @@ import { useSessionSaver } from '../hooks/useSessionSaver';
 import { Segmented } from './quizlet/ui';
 import { AddCardDialog } from './AddCardDialog';
 import ReactMarkdown from 'react-markdown';
+import { useTranslation } from 'react-i18next';
+import i18n from 'i18next';
 import { alignUnits, buildVocab, fold, LANG_CODE, paragraphs, splitLine, stripArticle, type Vocab } from './story/text';
 
 const clean = (v: string) => v.replace(/\[sound:[^\]]+\]/g, '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
@@ -42,7 +44,7 @@ function ago(ts: string): string {
   const t = Date.parse(ts.includes('T') ? ts : ts.replace(' ', 'T') + 'Z');
   if (Number.isNaN(t)) return '';
   const d = Math.round((Date.now() - t) / 86400000);
-  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 30 ? `${d} days ago` : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return d <= 0 ? i18n.t('reading.today') : d === 1 ? i18n.t('reading.yesterday') : d < 30 ? i18n.t('reading.daysAgo', { count: d }) : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 export function Reading() {
@@ -56,6 +58,7 @@ export function Reading() {
 // --- Library ----------------------------------------------------------------------
 
 function Library({ onOpen }: { onOpen: (id: number) => void }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [list, setList] = useState<SavedStory[] | null>(null);
   const [progress, setProgress] = useState<Record<string, StudySession>>({});
@@ -94,15 +97,15 @@ function Library({ onOpen }: { onOpen: (id: number) => void }) {
     <div className="max-w-6xl mx-auto space-y-5 pb-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold">Reading</h2>
-          <p className="text-sm text-(--text-secondary) mt-0.5">Your stories — tap any word while reading to look it up.</p>
+          <h2 className="text-xl font-bold">{t('reading.title')}</h2>
+          <p className="text-sm text-(--text-secondary) mt-0.5">{t('reading.subtitle')}</p>
         </div>
         <div className="flex gap-2 w-full sm:w-auto">
           <div className="relative flex-1 sm:w-64">
             <SearchIcon className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-(--text-secondary) pointer-events-none" />
-            <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search stories" className="input w-full h-9 !py-0 !pl-9 text-sm" />
+            <input value={q} onChange={e => setQ(e.target.value)} placeholder={t('reading.searchStories')} className="input w-full h-9 !py-0 !pl-9 text-sm" />
           </div>
-          <button onClick={() => navigate('/story')} className="btn btn-primary h-9 !py-0 inline-flex items-center gap-2 shrink-0"><Wand2 className="w-4 h-4" /> New story</button>
+          <button onClick={() => navigate('/story')} className="btn btn-primary h-9 !py-0 inline-flex items-center gap-2 shrink-0"><Wand2 className="w-4 h-4" /> {t('reading.newStory')}</button>
         </div>
       </div>
 
@@ -111,12 +114,12 @@ function Library({ onOpen }: { onOpen: (id: number) => void }) {
       ) : list.length === 0 ? (
         <div className="card text-center py-14 space-y-3">
           <BookOpen className="w-10 h-10 mx-auto text-(--text-secondary)" />
-          <p className="font-semibold">No stories yet</p>
-          <p className="text-sm text-(--text-secondary)">Write one from your Anki or Quizlet words in the Story tab.</p>
-          <button onClick={() => navigate('/story')} className="btn btn-primary inline-flex items-center gap-2"><Wand2 className="w-4 h-4" /> Write a story</button>
+          <p className="font-semibold">{t('reading.noStories')}</p>
+          <p className="text-sm text-(--text-secondary)">{t('reading.noStoriesHint')}</p>
+          <button onClick={() => navigate('/story')} className="btn btn-primary inline-flex items-center gap-2"><Wand2 className="w-4 h-4" /> {t('reading.writeStory')}</button>
         </div>
       ) : shown.length === 0 ? (
-        <p className="text-sm text-(--text-secondary) text-center py-10">No stories match “{q}”.</p>
+        <p className="text-sm text-(--text-secondary) text-center py-10">{t('reading.noMatch', { q })}</p>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 anim-stagger">
           {shown.map(s => {
@@ -132,19 +135,19 @@ function Library({ onOpen }: { onOpen: (id: number) => void }) {
                     <form className="flex-1 flex gap-1.5" onClick={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); rename(); }}>
                       <input autoFocus value={renaming.name} onChange={e => setRenaming({ id: s.id, name: e.target.value })} onKeyDown={e => { if (e.key === 'Escape') setRenaming(null); }}
                         className="input flex-1 min-w-0 h-8 !py-0 text-sm" />
-                      <button className="icon-btn" title="Save"><Check className="w-4 h-4" /></button>
+                      <button className="icon-btn" title={t('common.save')}><Check className="w-4 h-4" /></button>
                     </form>
                   ) : (
                     <h3 className="font-semibold leading-snug flex-1 min-w-0 line-clamp-2">{s.name}</h3>
                   )}
                   <div className="relative shrink-0" onClick={e => e.stopPropagation()}>
-                    <button onClick={() => setMenu(m => (m === s.id ? null : s.id))} className="w-7 h-7 rounded-md flex items-center justify-center text-(--text-secondary) hover:text-white hover:bg-white/10 sm:opacity-0 group-hover:opacity-100 transition" aria-label="Story options">
+                    <button onClick={() => setMenu(m => (m === s.id ? null : s.id))} className="w-7 h-7 rounded-md flex items-center justify-center text-(--text-secondary) hover:text-white hover:bg-white/10 sm:opacity-0 group-hover:opacity-100 transition" aria-label={t('reading.storyOptions')}>
                       <MoreHorizontal className="w-4 h-4" />
                     </button>
                     {menu === s.id && (
                       <div className="absolute right-0 top-8 z-20 w-36 rounded-lg bg-(--bg-primary) border border-white/10 shadow-xl p-1 text-sm">
-                        <button onClick={() => { setRenaming({ id: s.id, name: s.name }); setMenu(null); }} className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-white/8"><Pencil className="w-3.5 h-3.5" /> Rename</button>
-                        <button onClick={() => { setDeleting(s); setMenu(null); }} className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-white/8 text-(--error)"><Trash2 className="w-3.5 h-3.5" /> Delete</button>
+                        <button onClick={() => { setRenaming({ id: s.id, name: s.name }); setMenu(null); }} className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-white/8"><Pencil className="w-3.5 h-3.5" /> {t('common.rename')}</button>
+                        <button onClick={() => { setDeleting(s); setMenu(null); }} className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-white/8 text-(--error)"><Trash2 className="w-3.5 h-3.5" /> {t('common.delete')}</button>
                       </div>
                     )}
                   </div>
@@ -153,12 +156,12 @@ function Library({ onOpen }: { onOpen: (id: number) => void }) {
                 <div className="flex flex-wrap gap-1.5 text-[11px]">
                   {lang && <span className="px-2 py-0.5 rounded-full bg-white/5 text-(--text-secondary)">{lang}</span>}
                   {s.level && <span className="px-2 py-0.5 rounded-full bg-white/5 text-(--text-secondary)">{s.level}</span>}
-                  {s.word_count ? <span className="px-2 py-0.5 rounded-full bg-white/5 text-(--text-secondary)">{s.word_count} words</span> : null}
+                  {s.word_count ? <span className="px-2 py-0.5 rounded-full bg-white/5 text-(--text-secondary)">{t('reading.words', { count: s.word_count })}</span> : null}
                   {s.deck_name && <span className="px-2 py-0.5 rounded-full bg-white/5 text-(--text-secondary) truncate max-w-40">{s.deck_name.split('::').pop()}</span>}
                 </div>
                 <div className="flex items-center gap-3 text-[11px] text-(--text-secondary)">
                   <div className="flex-1 h-1 rounded-full bg-(--bg-primary)/60 overflow-hidden">{pct > 0 && <div className="h-full bg-(--accent)" style={{ width: `${pct}%` }} />}</div>
-                  <span className="shrink-0">{pct > 0 ? `${Math.round(pct)}% read` : ago(s.created_at)}</span>
+                  <span className="shrink-0">{pct > 0 ? t('reading.percentRead', { pct: Math.round(pct) }) : ago(s.created_at)}</span>
                 </div>
               </article>
             );
@@ -169,11 +172,11 @@ function Library({ onOpen }: { onOpen: (id: number) => void }) {
       {deleting && createPortal(
         <div className="fixed inset-0 z-[200] bg-black/60 flex items-center justify-center p-4" onClick={() => setDeleting(null)}>
           <div className="bg-(--bg-secondary) rounded-xl max-w-md w-full p-6 space-y-4" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-bold">Delete “{deleting.name}”?</h3>
-            <p className="text-sm text-(--text-secondary)">The story is removed for good. Your cards aren’t affected.</p>
+            <h3 className="text-lg font-bold">{t('reading.deleteTitle', { name: deleting.name })}</h3>
+            <p className="text-sm text-(--text-secondary)">{t('reading.deleteBody')}</p>
             <div className="flex justify-end gap-2">
-              <button onClick={() => setDeleting(null)} className="btn btn-secondary">Cancel</button>
-              <button onClick={remove} className="btn btn-error">Delete</button>
+              <button onClick={() => setDeleting(null)} className="btn btn-secondary">{t('common.cancel')}</button>
+              <button onClick={remove} className="btn btn-error">{t('common.delete')}</button>
             </div>
           </div>
         </div>, document.body)}
@@ -201,6 +204,7 @@ function snapToWords(text: string, context: string): string {
 const aiChoice = () => store.get<{ provider?: string; model?: string }>('story-ai', {});
 
 function Reader({ id, onBack }: { id: number; onBack: () => void }) {
+  const { t } = useTranslation();
   const [story, setStory] = useState<SavedStory | null>(null);
   const [failed, setFailed] = useState(false);
   const [size, setSize] = useState<'s' | 'm' | 'l'>(() => store.get('reading-size', 'm'));
@@ -276,7 +280,7 @@ function Reader({ id, onBack }: { id: number; onBack: () => void }) {
       setStory(s => (s ? { ...s, annotations: r.annotations } : s));
       setAnnotating(null);
     } catch (e) {
-      setAnnotating({ error: e instanceof Error ? e.message : 'Could not prepare lookups' });
+      setAnnotating({ error: e instanceof Error ? e.message : t('reading.prepareFailed') });
     }
   };
 
@@ -301,11 +305,11 @@ function Reader({ id, onBack }: { id: number; onBack: () => void }) {
       if (pct >= 0.95) { if (!finished) { finished = true; readSession.remove(); } return; }
       finished = false;
       if (pct < 0.03) return;
-      readSession.save({ title: storyName, detail: `${Math.round(pct * 100)}% read`, progress_done: Math.round(pct * 100), progress_total: 100, state: { pct } });
+      readSession.save({ title: storyName, detail: t('reading.percentRead', { pct: Math.round(pct * 100) }), progress_done: Math.round(pct * 100), progress_total: 100, state: { pct } });
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => { cancelled = true; window.removeEventListener('scroll', onScroll); };
-  }, [story, storyName, readSession]);
+  }, [story, storyName, readSession, t]);
 
   const readAloud = (from = 0) => {
     window.speechSynthesis?.cancel();
@@ -327,7 +331,7 @@ function Reader({ id, onBack }: { id: number; onBack: () => void }) {
     setTimeout(() => setFlash(null), 1600);
   };
 
-  if (failed) return <div className="max-w-2xl mx-auto card text-center py-10 space-y-3"><p>This story couldn’t be found.</p><button onClick={onBack} className="btn btn-secondary">Back to stories</button></div>;
+  if (failed) return <div className="max-w-2xl mx-auto card text-center py-10 space-y-3"><p>{t('reading.notFound')}</p><button onClick={onBack} className="btn btn-secondary">{t('reading.backToStories')}</button></div>;
   if (!story) return <div className="max-w-2xl mx-auto space-y-3">{[50, 90, 80, 95, 70].map((w, i) => <div key={i} className="skeleton h-5 rounded" style={{ width: `${w}%` }} />)}</div>;
 
   const textSize = size === 's' ? 'text-base' : size === 'l' ? 'text-xl' : 'text-lg';
@@ -342,20 +346,20 @@ function Reader({ id, onBack }: { id: number; onBack: () => void }) {
     <div className="max-w-6xl mx-auto pb-16">
       {/* Top bar */}
       <div className="sticky top-0 z-20 -mx-4 px-4 py-2.5 mb-5 bg-(--bg-primary)/90 backdrop-blur flex items-center gap-2">
-        <button onClick={onBack} className="icon-btn shrink-0" title="All stories"><ArrowLeft className="w-4 h-4" /></button>
+        <button onClick={onBack} className="icon-btn shrink-0" title={t('reading.allStories')}><ArrowLeft className="w-4 h-4" /></button>
         <div className="flex-1" />
         <Segmented value={size} onChange={v => { setSize(v); store.set('reading-size', v); }}
           options={[{ value: 's', label: <span className="text-[11px]">A</span> }, { value: 'm', label: <span className="text-sm">A</span> }, { value: 'l', label: <span className="text-base">A</span> }]} />
         {hasTr && (
           <button onClick={() => { setShowTr(t => { store.set('reading-translation', !t); return !t; }); }} aria-pressed={showTr}
             className={`h-8 px-2.5 rounded-lg text-xs inline-flex items-center gap-1.5 transition-colors ${showTr ? 'bg-(--accent)/15 text-white' : 'bg-(--bg-tertiary) text-(--text-secondary) hover:text-white'}`}>
-            <Languages className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Translation</span>
+            <Languages className="w-3.5 h-3.5" /> <span className="hidden sm:inline">{t('reading.translation')}</span>
           </button>
         )}
         {'speechSynthesis' in window && (
           <button onClick={() => readAloud(0)}
             className={`h-8 px-2.5 rounded-lg text-xs inline-flex items-center gap-1.5 transition-colors ${speaking != null ? 'bg-(--accent) text-white' : 'bg-(--bg-tertiary) text-(--text-secondary) hover:text-white'}`}>
-            {speaking != null ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />} <span className="hidden sm:inline">{speaking != null ? 'Stop' : 'Read aloud'}</span>
+            {speaking != null ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />} <span className="hidden sm:inline">{speaking != null ? t('reading.stop') : t('reading.readAloud')}</span>
           </button>
         )}
       </div>
@@ -376,11 +380,11 @@ function Reader({ id, onBack }: { id: number; onBack: () => void }) {
               <Sparkles className="w-4 h-4 text-(--accent) shrink-0" />
               <span className="flex-1 min-w-48 text-(--text-secondary)">
                 {annotating?.error ? <span className="text-(--error)">{annotating.error}</span>
-                  : 'This story was written before instant lookups. Prepare them once to get meanings in context for every word.'}
+                  : t('reading.prepareHint')}
               </span>
               <button onClick={prepareLookups} disabled={!!annotating && !annotating.error}
                 className="h-8 px-3 rounded-lg bg-(--accent) text-white text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-60">
-                {annotating && !annotating.error ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Preparing…</> : 'Prepare lookups'}
+                {annotating && !annotating.error ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('reading.preparing')}</> : t('reading.prepareLookups')}
               </button>
             </div>
           )}
@@ -409,21 +413,21 @@ function Reader({ id, onBack }: { id: number; onBack: () => void }) {
             ))}
           </div>
           <div className="mt-10 pt-6 border-t border-white/8 flex flex-wrap gap-2">
-            <Link to="/story" className="btn btn-secondary inline-flex items-center gap-2"><Wand2 className="w-4 h-4" /> Write another</Link>
-            <button onClick={onBack} className="btn btn-secondary">All stories</button>
+            <Link to="/story" className="btn btn-secondary inline-flex items-center gap-2"><Wand2 className="w-4 h-4" /> {t('reading.writeAnother')}</Link>
+            <button onClick={onBack} className="btn btn-secondary">{t('reading.allStories')}</button>
           </div>
         </article>
 
         {words.length > 0 && (
           <aside className="lg:sticky lg:top-20 card space-y-2 max-h-[calc(100vh-7rem)] overflow-y-auto" style={{ padding: '1rem' }}>
-            <p className="text-xs font-semibold uppercase tracking-wider text-(--text-secondary) px-1">Words in this story · {words.length}</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-(--text-secondary) px-1">{t('reading.wordsInStory', { count: words.length })}</p>
             <div className="space-y-0.5">
               {words.map(w => (
                 <button key={w} onClick={() => jumpTo(w)} disabled={!freq[w]}
                   className="w-full text-left rounded-lg px-2 py-1.5 hover:bg-white/5 disabled:opacity-50 disabled:hover:bg-transparent transition-colors">
                   <span className="flex items-baseline justify-between gap-2">
                     <span className="font-medium text-sm truncate">{w}</span>
-                    <span className="text-[10px] text-(--text-secondary) shrink-0">{freq[w] ? `${freq[w]}×` : 'not used'}</span>
+                    <span className="text-[10px] text-(--text-secondary) shrink-0">{freq[w] ? `${freq[w]}×` : t('reading.notUsed')}</span>
                   </span>
                   {meaningOf(w) && <span className="block text-xs text-(--text-secondary) truncate">{meaningOf(w)}</span>}
                 </button>
@@ -441,14 +445,14 @@ function Reader({ id, onBack }: { id: number; onBack: () => void }) {
         <button onMouseDown={e => e.preventDefault()} onClick={() => { setExplaining(selection); setSelection(null); }}
           className="fixed z-[140] -translate-x-1/2 -translate-y-full h-8 px-3 rounded-lg bg-(--accent) text-white text-xs font-semibold shadow-xl inline-flex items-center gap-1.5 section-pop"
           style={{ left: Math.max(60, Math.min(window.innerWidth - 60, selection.rect.left + selection.rect.width / 2)), top: Math.max(48, selection.rect.top - 8) }}>
-          <Sparkles className="w-3.5 h-3.5" /> Explain
+          <Sparkles className="w-3.5 h-3.5" /> {t('reading.explain')}
         </button>, document.body)}
       {explaining && (
         <ExplainCard key={explaining.text} passage={explaining.text} context={explaining.context} rect={explaining.rect} story={story} lang={lang}
           onClose={() => { setExplaining(null); window.getSelection()?.removeAllRanges(); }}
           onAdd={p => { setExplaining(null); setAdding(p); }} />
       )}
-      {adding && <AddCardDialog prefill={adding} onClose={() => setAdding(null)} onAdded={d => { setAdding(null); setToast(`Added to ${d}`); }} />}
+      {adding && <AddCardDialog prefill={adding} onClose={() => setAdding(null)} onAdded={d => { setAdding(null); setToast(t('reading.addedTo', { deck: d })); }} />}
       {toast && createPortal(
         <div className="fixed above-tabbar left-1/2 -translate-x-1/2 z-[300] rounded-lg bg-(--bg-secondary) border border-white/10 shadow-xl px-4 py-2.5 text-sm flex items-center gap-2">
           <Check className="w-4 h-4 text-green-400" /> {toast}
@@ -485,14 +489,12 @@ function usePopover(ref: React.RefObject<HTMLDivElement | null>, rect: DOMRect, 
   return pos;
 }
 
-const POS_LABEL: Record<string, string> = {
-  noun: 'noun', verb: 'verb', adj: 'adjective', adv: 'adverb', pron: 'pronoun', prep: 'preposition', conj: 'conjunction',
-  det: 'determiner', interj: 'interjection', num: 'number', expr: 'expression', name: 'name',
-};
+const POS_LABEL = new Set(['noun', 'verb', 'adj', 'adv', 'pron', 'prep', 'conj', 'det', 'interj', 'num', 'expr', 'name']);
 
 function WordCard({ picked, story, lang, onClose, onAdd }: {
   picked: Picked; story: SavedStory; lang: string | null; onClose: () => void; onAdd: (p: { front: string; back: string }) => void;
 }) {
+  const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const unit = picked.unit;
   // Dictionary form to look up: the AI's lemma, else the vocab word, else the word itself
@@ -530,7 +532,7 @@ function WordCard({ picked, story, lang, onClose, onAdd }: {
     try {
       const r = await lookup.word(lookupWord, story.lookup_language || 'auto', undefined, undefined, undefined, true);
       setAi({ loading: false, text: [r.meaning, r.reading && `(${r.reading})`].filter(Boolean).join(' ') });
-    } catch { setAi({ loading: false, error: 'AI lookup failed — check your API key in Story → AI settings.' }); }
+    } catch { setAi({ loading: false, error: t('reading.aiLookupFailed') }); }
   };
 
   const listen = async () => {
@@ -565,13 +567,13 @@ function WordCard({ picked, story, lang, onClose, onAdd }: {
     </div>
   ) : (
     <div className="text-sm space-y-2">
-      {!fields.length && !ai?.text && !unit && <p className="text-(--text-secondary)">No dictionary entry for this form.</p>}
-      {unit && <p className="text-xs text-(--text-secondary)">No dictionary entry for “{lookupWord}”.</p>}
+      {!fields.length && !ai?.text && !unit && <p className="text-(--text-secondary)">{t('reading.noEntryForm')}</p>}
+      {unit && <p className="text-xs text-(--text-secondary)">{t('reading.noEntryFor', { word: lookupWord })}</p>}
       {ai?.text && <p>{ai.text}</p>}
       {ai?.error && <p className="text-xs text-(--error)">{ai.error}</p>}
       {!ai?.text && !unit && (
         <button onClick={askAi} disabled={ai?.loading} className="text-xs inline-flex items-center gap-1.5 text-(--accent) hover:underline">
-          {ai?.loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />} Ask AI what it means here
+          {ai?.loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />} {t('reading.askAi')}
         </button>
       )}
     </div>
@@ -584,16 +586,16 @@ function WordCard({ picked, story, lang, onClose, onAdd }: {
         <div className="flex-1 min-w-0">
           <p className="text-lg font-bold leading-tight break-words">{picked.text}</p>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-xs text-(--text-secondary)">
-            {unit?.l && fold(unit.l) !== fold(picked.text) && <span>from <span className="text-white">{unit.l}</span></span>}
-            {!unit && picked.vocab && fold(picked.vocab) !== fold(picked.text) && <span>from <span className="text-white">{picked.vocab}</span></span>}
-            {unit?.p && <span className="text-(--accent) uppercase tracking-wide text-[10px] font-semibold">{POS_LABEL[unit.p] ?? unit.p}</span>}
+            {unit?.l && fold(unit.l) !== fold(picked.text) && <span>{t('reading.from')} <span className="text-white">{unit.l}</span></span>}
+            {!unit && picked.vocab && fold(picked.vocab) !== fold(picked.text) && <span>{t('reading.from')} <span className="text-white">{picked.vocab}</span></span>}
+            {unit?.p && <span className="text-(--accent) uppercase tracking-wide text-[10px] font-semibold">{POS_LABEL.has(unit.p) ? t(`reading.pos.${unit.p}`) : unit.p}</span>}
             {!unit && entry && <span className="text-(--accent) uppercase tracking-wide text-[10px] font-semibold">{entry.pos}</span>}
             {!unit && lang0?.ipa[0] && <span className="font-mono">{lang0.ipa[0]}</span>}
-            {picked.vocab && <span className="px-1.5 rounded bg-(--accent)/15 text-(--accent)">in your cards</span>}
+            {picked.vocab && <span className="px-1.5 rounded bg-(--accent)/15 text-(--accent)">{t('reading.inYourCards')}</span>}
           </div>
         </div>
-        <button onClick={listen} className="icon-btn shrink-0" title="Listen"><Volume2 className="w-4 h-4" /></button>
-        <button onClick={onClose} className="icon-btn shrink-0" title="Close"><X className="w-4 h-4" /></button>
+        <button onClick={listen} className="icon-btn shrink-0" title={t('reading.listen')}><Volume2 className="w-4 h-4" /></button>
+        <button onClick={onClose} className="icon-btn shrink-0" title={t('common.close')}><X className="w-4 h-4" /></button>
       </div>
 
       {unit?.g && (
@@ -613,7 +615,7 @@ function WordCard({ picked, story, lang, onClose, onAdd }: {
 
       {wantDict ? (unit ? <div className="pt-2 border-t border-white/8">{dictBlock}</div> : dictBlock) : (
         <button onClick={() => setWantDict(true)} className="text-xs text-(--text-secondary) hover:text-white inline-flex items-center gap-1.5">
-          <BookOpen className="w-3.5 h-3.5" /> Dictionary entry for “{lookupWord}”
+          <BookOpen className="w-3.5 h-3.5" /> {t('reading.dictionaryEntry', { word: lookupWord })}
         </button>
       )}
 
@@ -621,11 +623,11 @@ function WordCard({ picked, story, lang, onClose, onAdd }: {
         {!picked.vocab && (
           <button onClick={() => onAdd({ front: entry?.headword || unit?.l || lookupWord, back: meaning })}
             className="flex-1 h-8 rounded-lg bg-(--accent) text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:brightness-110">
-            <Plus className="w-3.5 h-3.5" /> Add as card
+            <Plus className="w-3.5 h-3.5" /> {t('reading.addAsCard')}
           </button>
         )}
         <Link to={`/search?q=${encodeURIComponent(lookupWord)}`} className="flex-1 h-8 rounded-lg bg-(--bg-tertiary) text-xs text-(--text-secondary) hover:text-white inline-flex items-center justify-center gap-1.5">
-          <SearchIcon className="w-3.5 h-3.5" /> Full entry
+          <SearchIcon className="w-3.5 h-3.5" /> {t('reading.fullEntry')}
         </Link>
       </div>
       <style>{`@keyframes pop { from { opacity: 0; transform: translateY(${pos?.above ? 4 : -4}px) scale(.98) } to { opacity: 1; transform: none } } .section-pop { animation: pop .16s ease-out }`}</style>
@@ -639,6 +641,7 @@ function ExplainCard({ passage, context, rect, story, lang, onClose, onAdd }: {
   passage: string; context: string; rect: DOMRect; story: SavedStory; lang: string | null;
   onClose: () => void; onAdd: (p: { front: string; back: string }) => void;
 }) {
+  const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const [res, setRes] = useState<{ text?: string; error?: string } | null>(null);
   useEffect(() => {
@@ -649,9 +652,9 @@ function ExplainCard({ passage, context, rect, story, lang, onClose, onAdd }: {
       gloss_language: story.annotations?.gloss_language || (story.lookup_language && story.lookup_language !== 'auto' ? story.lookup_language : 'English'),
       provider: provider || undefined, model: model || undefined,
     }).then(r => { if (!cancelled) setRes({ text: r.explanation }); })
-      .catch(e => { if (!cancelled) setRes({ error: e instanceof Error ? e.message : 'Could not explain this passage' }); });
+      .catch(e => { if (!cancelled) setRes({ error: e instanceof Error ? e.message : t('reading.explainFailed') }); });
     return () => { cancelled = true; };
-  }, [passage, context, lang, story]);
+  }, [passage, context, lang, story, t]);
   const pos = usePopover(ref, rect, onClose, [res]);
   const translation = res?.text ? /\*\*Translation\*\*\s*[—–:-]*\s*([^\n]+)/.exec(res.text)?.[1]?.trim() : undefined;
 
@@ -660,12 +663,12 @@ function ExplainCard({ passage, context, rect, story, lang, onClose, onAdd }: {
       style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0 }}>
       <div className="flex items-start gap-2">
         <p className="flex-1 min-w-0 font-semibold leading-snug">“{passage}”</p>
-        <button onClick={() => speak(passage, lang)} className="icon-btn shrink-0" title="Listen"><Volume2 className="w-4 h-4" /></button>
-        <button onClick={onClose} className="icon-btn shrink-0" title="Close"><X className="w-4 h-4" /></button>
+        <button onClick={() => speak(passage, lang)} className="icon-btn shrink-0" title={t('reading.listen')}><Volume2 className="w-4 h-4" /></button>
+        <button onClick={onClose} className="icon-btn shrink-0" title={t('common.close')}><X className="w-4 h-4" /></button>
       </div>
       {!res ? (
         <div className="space-y-2">
-          <p className="text-xs text-(--text-secondary) inline-flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Explaining…</p>
+          <p className="text-xs text-(--text-secondary) inline-flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('reading.explaining')}</p>
           {[90, 70, 80].map(w => <div key={w} className="skeleton h-3.5 rounded" style={{ width: `${w}%` }} />)}
         </div>
       ) : res.error ? (
@@ -678,7 +681,7 @@ function ExplainCard({ passage, context, rect, story, lang, onClose, onAdd }: {
       {translation && (
         <button onClick={() => onAdd({ front: passage, back: translation })}
           className="w-full h-8 rounded-lg bg-(--accent) text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:brightness-110">
-          <Plus className="w-3.5 h-3.5" /> Save this phrase as a card
+          <Plus className="w-3.5 h-3.5" /> {t('reading.savePhrase')}
         </button>
       )}
     </div>,
