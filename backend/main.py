@@ -41,6 +41,7 @@ from anki_accounts import AnkiAccountManager
 import anki_server
 import sync_server
 import updater
+import ai_link
 
 app = FastAPI(title="AnkiBase", version="1.0.0")
 
@@ -690,6 +691,47 @@ async def set_user_containers(user_id: int, request: SetUserContainersRequest, _
     known = {a["id"] for a in get_all_accounts()}
     set_user_container_permissions(user_id, [c for c in request.container_ids if c in known])
     return {"success": True, "message": "Profiles updated"}
+
+
+# AI links (Claude / ChatGPT subscriptions, per user)
+class ClaudeTokenRequest(BaseModel):
+    token: str
+
+
+@app.get("/api/ai/links")
+async def ai_links(user: dict = Depends(require_auth)):
+    return ai_link.links(user["user_id"])
+
+
+@app.put("/api/ai/links/claude")
+async def ai_link_claude(request: ClaudeTokenRequest, user: dict = Depends(require_auth)):
+    try:
+        ai_link.set_claude_token(user["user_id"], request.token)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"success": True}
+
+
+@app.post("/api/ai/links/codex/start")
+async def ai_link_codex_start(user: dict = Depends(require_auth)):
+    try:
+        return await ai_link.start_codex(user["user_id"])
+    except (RuntimeError, OSError) as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@app.get("/api/ai/links/codex/status")
+async def ai_link_codex_status(user: dict = Depends(require_auth)):
+    return {"linked": ai_link.codex_linked(user["user_id"])}
+
+
+@app.delete("/api/ai/links/{provider}")
+async def ai_unlink(provider: str, user: dict = Depends(require_auth)):
+    try:
+        ai_link.unlink(user["user_id"], provider)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return {"success": True}
 
 
 # Anki client factory
