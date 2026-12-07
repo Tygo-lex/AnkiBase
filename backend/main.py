@@ -22,7 +22,7 @@ from database import (
     create_quizlet_deck, get_quizlet_decks, get_quizlet_deck, delete_quizlet_deck,
     rename_quizlet_deck, record_quizlet_review, get_quizlet_daily_counts,
     get_quizlet_deck_stats, get_quizlet_favorites, toggle_quizlet_favorite,
-    update_quizlet_card, get_or_create_anki_anchor,
+    update_quizlet_card, get_or_create_anki_anchor, anki_deck_id_of_anchor,
     get_quizlet_study_state, set_quizlet_study_state, delete_quizlet_study_state,
     list_study_sessions, get_study_session, upsert_study_session, delete_study_session,
     get_quizlet_stats_data, search_quizlet_cards, add_quizlet_card, get_quizlet_set_words,
