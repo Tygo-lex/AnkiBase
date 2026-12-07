@@ -304,7 +304,7 @@ class SetupAdminRequest(BaseModel):
 
 
 # The web UI's languages (frontend/src/locales).
-SUPPORTED_LANGUAGES = ["en", "de", "fr", "es", "it", "pt", "ja", "zh"]
+SUPPORTED_LANGUAGES = ["en", "de", "fr", "es", "it", "pt", "ja", "zh", "nl"]
 
 
 @app.get("/api/setup/status")
