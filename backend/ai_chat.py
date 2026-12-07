@@ -41,7 +41,12 @@ def workdir(user_id: int, conversation_id: str) -> Path:
 def safe_name(filename: str) -> str:
     """A file name that can't leave the folder: no directories, no leading dots, plain characters only."""
     name = re.split(r"[\\/]", filename or "")[-1]
-    name = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip(".")[:100]
+    name = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip(".")
+    # Shorten the stem, never the extension: the model goes by it to open the file (.pdf, .jpg).
+    stem, dot, ext = name.rpartition(".")
+    if not dot or len(ext) > 8:
+        stem, dot, ext = name, "", ""
+    name = (stem[:90].rstrip("._") + dot + ext).strip(".")
     return name or "bestand"
 
 

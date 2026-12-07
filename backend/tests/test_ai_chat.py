@@ -171,3 +171,9 @@ def test_error_event_carries_conversation_id(tmp_path, monkeypatch):
     async def collect():
         return [e async for e in ai_chat.stream_chat(1, "claude", "x", CID, [], "p")]
     assert asyncio.run(collect()) == [{"type": "error", "message": "kapot", "conversation_id": CID}]
+
+
+def test_safe_name_keeps_extension_of_long_names():
+    long = "[Learn Chinese - Learn Chinese] Reading and Writing Chinese{William McNaughton}(2016, none){100282607} libgen.li.pdf"
+    name = ai_chat.safe_name(long)
+    assert name.endswith(".pdf") and len(name) <= 100
