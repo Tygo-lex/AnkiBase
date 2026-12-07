@@ -877,7 +877,8 @@
       "Korean": "Korean",
       "Chinese": "Chinese",
       "Russian": "Russian",
-      "Dutch": "Dutch"
+      "Dutch": "Dutch",
+      "Latin": "Latin"
     },
     "ai": {
       "title": "AI settings",
@@ -1190,6 +1191,58 @@
     "ui": {
       "showChart": "Show chart",
       "showTable": "Show table"
+    }
+  },
+  "search": {
+    "searchFailed": "Search failed",
+    "lookupFailed": "Lookup failed",
+    "placeholder": "Look up a word, or find it in your cards…",
+    "clear": "Clear",
+    "dictLanguage": "Dictionary language",
+    "anyLanguage": "Any language",
+    "saved": "Saved",
+    "addedTo": "Added to {{dest}}",
+    "emptyTitle": "Dictionary & card search",
+    "emptyHint": "Type any word for its meaning, pronunciation and forms (from Wiktionary, plus Jisho for Japanese) —\nand see every Anki note and Quizlet card that already has it. Accents are optional: <i>foret</i> finds <i>forêt</i>.",
+    "recent": "Recent",
+    "clearRecent": "· clear",
+    "noEntry": "No dictionary entry for “{{query}}”",
+    "noEntryHint": "Try the base form (e.g. the infinitive or singular), or check the spelling.",
+    "didYouMean": "Did you mean",
+    "showing": "Showing <b>{{word}}</b> — no {{lang}} entry for “{{query}}”.",
+    "matching": "matching",
+    "noLangEntry": "No {{lang}} entry — showing {{shown}}.",
+    "listen": "Listen",
+    "otherSpellings": "Other spellings",
+    "etymology": "Etymology",
+    "gender": {
+      "m": "masculine",
+      "f": "feminine",
+      "n": "neuter",
+      "m or f": "masculine or feminine",
+      "m pl": "masculine plural",
+      "f pl": "feminine plural"
+    },
+    "addAsCard": "Add as a card",
+    "synonyms": "Synonyms",
+    "antonyms": "Antonyms",
+    "related": "Related",
+    "derived": "Derived",
+    "common": "common",
+    "inYourCards": "In your cards",
+    "all": "All",
+    "notInAny": "Not in any of your {{where}} yet.",
+    "whereAll": "decks or sets",
+    "whereAnki": "Anki decks",
+    "whereQuizlet": "Quizlet sets",
+    "ankiUnreachable": "Anki isn’t reachable — showing Quizlet only.",
+    "edit": "Edit",
+    "studyDeck": "Study deck →",
+    "term": "Term",
+    "definition": "Definition",
+    "openSet": "Open set →",
+    "state": {
+      "suspended": "Suspended"
     }
   }
 }

@@ -6,6 +6,7 @@ import {
   type AnkiHit, type CardSearchResult, type DictEntry, type DictionaryResult, type DictLanguage, type DictSegment, type QuizletHit,
 } from '../api';
 import { createPortal } from 'react-dom';
+import { Trans, useTranslation } from 'react-i18next';
 import { Segmented } from './quizlet/ui';
 import { hasServer, useAppStatus } from '../native';
 import { AddCardDialog } from './AddCardDialog';
@@ -61,16 +62,18 @@ function play(url: string) {
 }
 
 const STATE_DOT: Record<string, { color: string; label: string }> = {
-  new: { color: '#3987e5', label: 'New' }, learning: { color: '#d95926', label: 'Learning' },
-  young: { color: '#199e70', label: 'Young' }, mature: { color: '#008300', label: 'Mature' },
-  suspended: { color: '#c98500', label: 'Suspended' },
+  new: { color: '#3987e5', label: 'stats.state.new' }, learning: { color: '#d95926', label: 'stats.state.learning' },
+  young: { color: '#199e70', label: 'stats.state.young' }, mature: { color: '#008300', label: 'stats.state.mature' },
+  suspended: { color: '#c98500', label: 'stats.state.suspended' },
 };
-const LEVEL_DOT = [STATE_DOT.new, STATE_DOT.learning, { color: '#199e70', label: 'Familiar' }, { color: '#008300', label: 'Mastered' }];
-const LEVEL_LABEL = ['Not studied', 'Still learning', 'Familiar', 'Mastered'];
+// `label` of the dots is a translation key.
+const LEVEL_DOT = [STATE_DOT.new, STATE_DOT.learning, { color: '#199e70', label: 'quizlet.level.familiar' }, { color: '#008300', label: 'quizlet.level.mastered' }];
+const LEVEL_LABEL = ['quizlet.level.notStudied', 'quizlet.level.stillLearning', 'quizlet.level.familiar', 'quizlet.level.mastered'];
 
 // --- page -------------------------------------------------------------------------
 
 export function Search() {
+  const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   const [lang, setLang] = useState<string>(() => store.get(LANG_KEY, 'French'));
@@ -111,7 +114,7 @@ export function Search() {
     if (!q) return;
     let cancelled = false;
     dictionary.searchCards(q).then(data => { if (!cancelled) setCards({ key: q, data }); })
-      .catch(() => { if (!cancelled) setCards({ key: q, data: { anki: [], quizlet: [], anki_total: 0, anki_error: 'Search failed' } }); });
+      .catch(() => { if (!cancelled) setCards({ key: q, data: { anki: [], quizlet: [], anki_total: 0, anki_error: t('search.searchFailed') } }); });
     return () => { cancelled = true; };
   }, [q]);
 
@@ -119,17 +122,17 @@ export function Search() {
   useEffect(() => {
     if (!q || !dictAvailable) return;
     let cancelled = false;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       dictionary.lookup(q, lang).then(data => {
         if (cancelled) return;
         setDict({ key: `${q}|${lang}`, data });
         if (data.wiktionary?.languages.length || data.jisho.length) {
           setRecent(prev => { const next = [q, ...prev.filter(x => x !== q)].slice(0, 12); store.set(RECENT_KEY, next); return next; });
         }
-      }).catch(e => { if (!cancelled) setDict({ key: `${q}|${lang}`, data: { wiktionary: null, jisho: [], error: e instanceof Error ? e.message : 'Lookup failed' } }); });
+      }).catch(e => { if (!cancelled) setDict({ key: `${q}|${lang}`, data: { wiktionary: null, jisho: [], error: e instanceof Error ? e.message : t('search.lookupFailed') } }); });
     }, 250);
-    return () => { cancelled = true; clearTimeout(t); };
-  }, [q, lang, dictAvailable]);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [q, lang, dictAvailable, t]);
 
   // "/" focuses the search box from anywhere on the page.
   useEffect(() => {
@@ -155,12 +158,12 @@ export function Search() {
         <div className="relative flex-1 min-w-0">
           <SearchIcon className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-(--text-secondary) pointer-events-none" />
           <input ref={inputRef} value={input} onChange={e => setInput(e.target.value)} autoFocus
-            placeholder="Look up a word, or find it in your cards…" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+            placeholder={t('search.placeholder')} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
             className="input w-full h-12 !pl-12 !pr-20 text-base rounded-xl" />
           <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
             {input && (
               <button type="button" onClick={() => { setInput(''); setParams({}); inputRef.current?.focus(); }}
-                className="w-7 h-7 rounded-md flex items-center justify-center text-(--text-secondary) hover:text-white hover:bg-white/8" aria-label="Clear">
+                className="w-7 h-7 rounded-md flex items-center justify-center text-(--text-secondary) hover:text-white hover:bg-white/8" aria-label={t('search.clear')}>
                 <X className="w-4 h-4" />
               </button>
             )}
@@ -169,9 +172,9 @@ export function Search() {
         </div>
         <div className="relative shrink-0">
           <select value={lang} onChange={e => { setLang(e.target.value); store.set(LANG_KEY, e.target.value); }}
-            className="input appearance-none h-12 !py-0 !pl-3 !pr-9 text-sm rounded-xl cursor-pointer" aria-label="Dictionary language">
-            <option value="">Any language</option>
-            {LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
+            className="input appearance-none h-12 !py-0 !pl-3 !pr-9 text-sm rounded-xl cursor-pointer" aria-label={t('search.dictLanguage')}>
+            <option value="">{t('search.anyLanguage')}</option>
+            {LANGUAGES.map(l => <option key={l} value={l}>{t(`story.languages.${l}`)}</option>)}
           </select>
           <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-(--text-secondary)" />
         </div>
@@ -189,13 +192,13 @@ export function Search() {
             )}
           </section>}
           <section className={`lg:sticky lg:top-4 transition-opacity ${cardsLoading && showCards ? 'opacity-60' : ''}`}>
-            <CardsPanel data={showCards} q={q} onSaved={() => setToast('Saved')} />
+            <CardsPanel data={showCards} q={q} onSaved={() => setToast(t('search.saved'))} />
           </section>
         </div>
       )}
 
       {adding && <AddCardDialog prefill={adding} onClose={() => setAdding(null)}
-        onAdded={dest => { setAdding(null); setToast(`Added to ${dest}`); dictionary.searchCards(q).then(data => setCards({ key: q, data })).catch(() => {}); }} />}
+        onAdded={dest => { setAdding(null); setToast(t('search.addedTo', { dest })); dictionary.searchCards(q).then(data => setCards({ key: q, data })).catch(() => {}); }} />}
       {toast && createPortal(
         <div className="fixed above-tabbar left-1/2 -translate-x-1/2 z-[300] rounded-lg bg-(--bg-secondary) border border-white/10 shadow-xl px-4 py-2.5 text-sm flex items-center gap-2 section-summary-in">
           <Check className="w-4 h-4 text-green-400" /> {toast}
@@ -206,20 +209,20 @@ export function Search() {
 }
 
 function EmptyState({ recent, onPick, onClear }: { recent: string[]; onPick: (w: string) => void; onClear: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="card text-center py-12 space-y-5">
       <BookOpen className="w-10 h-10 mx-auto text-(--text-secondary)" />
       <div>
-        <h2 className="text-lg font-semibold">Dictionary & card search</h2>
+        <h2 className="text-lg font-semibold">{t('search.emptyTitle')}</h2>
         <p className="text-sm text-(--text-secondary) mt-1 max-w-md mx-auto">
-          Type any word for its meaning, pronunciation and forms (from Wiktionary, plus Jisho for Japanese) —
-          and see every Anki note and Quizlet card that already has it. Accents are optional: <i>foret</i> finds <i>forêt</i>.
+          <Trans i18nKey="search.emptyHint" components={{ i: <i /> }} />
         </p>
       </div>
       {recent.length > 0 && (
         <div className="space-y-2">
-          <p className="text-xs text-(--text-secondary) flex items-center justify-center gap-1.5"><History className="w-3.5 h-3.5" /> Recent
-            <button onClick={onClear} className="hover-accent ml-1">· clear</button></p>
+          <p className="text-xs text-(--text-secondary) flex items-center justify-center gap-1.5"><History className="w-3.5 h-3.5" /> {t('search.recent')}
+            <button onClick={onClear} className="hover-accent ml-1">{t('search.clearRecent')}</button></p>
           <div className="flex flex-wrap justify-center gap-2">
             {recent.map(r => (
               <button key={r} onClick={() => onPick(r)} className="px-3 py-1.5 rounded-lg bg-(--bg-tertiary) text-sm hover:bg-(--accent)/15 hover:text-white transition-colors">{r}</button>
@@ -242,6 +245,7 @@ function Segments({ segs, onSearch }: { segs: DictSegment[]; onSearch: (w: strin
 function DictionaryPanel({ data, lang, onSearch, onAdd }: {
   data: DictionaryResult; lang: string; onSearch: (w: string) => void; onAdd: (p: { front: string; back: string }) => void;
 }) {
+  const { t } = useTranslation();
   const w = data.wiktionary;
   const languages = w?.languages ?? [];
   const [picked, setPicked] = useState<string | null>(null);
@@ -253,9 +257,9 @@ function DictionaryPanel({ data, lang, onSearch, onAdd }: {
   if (!languages.length && !data.jisho.length) {
     return (
       <div className="card space-y-2">
-        <p className="font-medium">No dictionary entry for “{w?.query ?? ''}”</p>
-        <p className="text-sm text-(--text-secondary)">Try the base form (e.g. the infinitive or singular), or check the spelling.</p>
-        {w?.variants.length ? <Chips label="Did you mean" words={w.variants} onSearch={onSearch} /> : null}
+        <p className="font-medium">{t('search.noEntry', { query: w?.query ?? '' })}</p>
+        <p className="text-sm text-(--text-secondary)">{t('search.noEntryHint')}</p>
+        {w?.variants.length ? <Chips label={t('search.didYouMean')} words={w.variants} onSearch={onSearch} /> : null}
       </div>
     );
   }
@@ -267,10 +271,10 @@ function DictionaryPanel({ data, lang, onSearch, onAdd }: {
       {active && w && (
         <article className="card space-y-5">
           {w.corrected && (
-            <p className="text-xs text-(--text-secondary)">Showing <span className="text-white font-medium">{w.word}</span> — no {lang || 'matching'} entry for “{w.query}”.</p>
+            <p className="text-xs text-(--text-secondary)"><Trans i18nKey="search.showing" values={{ word: w.word, lang: lang ? t(`story.languages.${lang}`, lang) : t('search.matching'), query: w.query }} components={{ b: <span className="text-white font-medium" /> }} /></p>
           )}
           {lang && !languages.some(l => l.language === lang) && (
-            <p className="text-xs text-(--text-secondary)">No {lang} entry — showing {active.language}.</p>
+            <p className="text-xs text-(--text-secondary)">{t('search.noLangEntry', { lang: t(`story.languages.${lang}`, lang), shown: active.language })}</p>
           )}
           <header className="flex items-start justify-between gap-4">
             <div className="min-w-0">
@@ -279,7 +283,7 @@ function DictionaryPanel({ data, lang, onSearch, onAdd }: {
                 {active.ipa.length > 0 && <span className="text-(--text-secondary) font-mono">{active.ipa.join('  ')}</span>}
                 {active.audio.length > 0 && (
                   <button onClick={() => play(active.audio[0])} className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-(--bg-tertiary) text-xs hover:text-white text-(--text-secondary) transition-colors">
-                    <Volume2 className="w-3.5 h-3.5" /> Listen
+                    <Volume2 className="w-3.5 h-3.5" /> {t('search.listen')}
                   </button>
                 )}
               </div>
@@ -289,7 +293,7 @@ function DictionaryPanel({ data, lang, onSearch, onAdd }: {
             </a>
           </header>
 
-          {w.variants.length > 0 && <Chips label={w.corrected ? 'Other spellings' : 'Did you mean'} words={w.variants.slice(0, 6)} onSearch={onSearch} />}
+          {w.variants.length > 0 && <Chips label={w.corrected ? t('search.otherSpellings') : t('search.didYouMean')} words={w.variants.slice(0, 6)} onSearch={onSearch} />}
 
           {languages.length > 1 && active && (
             <Segmented wrap value={active.language} onChange={setPicked}
@@ -303,7 +307,7 @@ function DictionaryPanel({ data, lang, onSearch, onAdd }: {
           {active.etymology && (
             <details className="text-sm group">
               <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wider text-(--text-secondary) hover:text-white list-none flex items-center gap-1">
-                <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" /> Etymology
+                <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" /> {t('search.etymology')}
               </summary>
               <p className="mt-2 text-(--text-secondary) leading-relaxed">{active.etymology}</p>
             </details>
@@ -314,15 +318,16 @@ function DictionaryPanel({ data, lang, onSearch, onAdd }: {
   );
 }
 
-const GENDER: Record<string, string> = { m: 'masculine', f: 'feminine', n: 'neuter', 'm or f': 'masculine or feminine', 'm pl': 'masculine plural', 'f pl': 'feminine plural' };
 
 function Entry({ e, word, onSearch, onAdd }: { e: DictEntry; word: string; onSearch: (w: string) => void; onAdd: (p: { front: string; back: string }) => void }) {
+  const { t } = useTranslation();
+  const gender = e.gender ? t(`search.gender.${e.gender}`, e.gender) : '';
   const head = e.headword || word;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-xs font-semibold uppercase tracking-wider text-(--accent)">{e.pos}</span>
-        {e.gender && <span className="text-xs px-1.5 py-0.5 rounded bg-(--bg-tertiary) text-(--text-secondary)" title={GENDER[e.gender] ?? e.gender}>{GENDER[e.gender] ?? e.gender}</span>}
+        {e.gender && <span className="text-xs px-1.5 py-0.5 rounded bg-(--bg-tertiary) text-(--text-secondary)" title={gender}>{gender}</span>}
         {e.forms.length > 0 && (
           <span className="text-sm text-(--text-secondary)">
             {e.forms.map((f, i) => (
@@ -349,7 +354,7 @@ function Entry({ e, word, onSearch, onAdd }: { e: DictEntry; word: string; onSea
                 ))}
               </div>
               <button onClick={() => onAdd({ front: e.gender && e.pos === 'Noun' ? `${head} (${e.gender})` : head, back: text })}
-                title="Add as a card" className="shrink-0 self-start w-7 h-7 rounded-md flex items-center justify-center text-(--text-secondary) hover:text-white hover:bg-(--accent)/20 sm:opacity-0 group-hover:opacity-100 focus:opacity-100 transition">
+                title={t('search.addAsCard')} className="shrink-0 self-start w-7 h-7 rounded-md flex items-center justify-center text-(--text-secondary) hover:text-white hover:bg-(--accent)/20 sm:opacity-0 group-hover:opacity-100 focus:opacity-100 transition">
                 <Plus className="w-4 h-4" />
               </button>
             </li>
@@ -357,7 +362,7 @@ function Entry({ e, word, onSearch, onAdd }: { e: DictEntry; word: string; onSea
         })}
       </ol>
       {(['synonyms', 'antonyms', 'related', 'derived'] as const).map(k => e.related[k]?.length
-        ? <Chips key={k} label={{ synonyms: 'Synonyms', antonyms: 'Antonyms', related: 'Related', derived: 'Derived' }[k]} words={e.related[k]!.slice(0, 8)} onSearch={onSearch} />
+        ? <Chips key={k} label={t(`search.${k}`)} words={e.related[k]!.slice(0, 8)} onSearch={onSearch} />
         : null)}
     </div>
   );
@@ -375,6 +380,7 @@ function Chips({ label, words, onSearch }: { label: string; words: string[]; onS
 }
 
 function JishoCard({ entries, onAdd }: { entries: DictionaryResult['jisho']; onAdd: (p: { front: string; back: string }) => void }) {
+  const { t } = useTranslation();
   return (
     <article className="card space-y-4">
       <div className="flex items-center justify-between">
@@ -387,7 +393,7 @@ function JishoCard({ entries, onAdd }: { entries: DictionaryResult['jisho']; onA
             {j.reading && j.reading !== j.word && <p className="text-xs text-(--text-secondary)">{j.reading}</p>}
             <p className="text-2xl font-bold">{j.word}</p>
             <div className="flex flex-wrap justify-center gap-1 mt-1.5">
-              {j.common && <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-500/15 text-green-400">common</span>}
+              {j.common && <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-500/15 text-green-400">{t('search.common')}</span>}
               {j.jlpt.map(l => <span key={l} className="text-[10px] px-1.5 py-0.5 rounded bg-(--bg-tertiary) text-(--text-secondary)">{l}</span>)}
             </div>
           </div>
@@ -400,7 +406,7 @@ function JishoCard({ entries, onAdd }: { entries: DictionaryResult['jisho']; onA
                   <p>{s.glosses.join('; ')}{s.info.length > 0 && <span className="text-(--text-secondary)"> — {s.info.join(', ')}</span>}</p>
                 </div>
                 <button onClick={() => onAdd({ front: j.word, back: `${j.reading && j.reading !== j.word ? `${j.reading} — ` : ''}${s.glosses.join('; ')}` })}
-                  title="Add as a card" className="shrink-0 w-7 h-7 rounded-md flex items-center justify-center text-(--text-secondary) hover:text-white hover:bg-(--accent)/20 sm:opacity-0 group-hover:opacity-100 transition">
+                  title={t('search.addAsCard')} className="shrink-0 w-7 h-7 rounded-md flex items-center justify-center text-(--text-secondary) hover:text-white hover:bg-(--accent)/20 sm:opacity-0 group-hover:opacity-100 transition">
                   <Plus className="w-4 h-4" />
                 </button>
               </li>
@@ -415,6 +421,7 @@ function JishoCard({ entries, onAdd }: { entries: DictionaryResult['jisho']; onA
 // --- your cards ------------------------------------------------------------------------------
 
 function CardsPanel({ data, q, onSaved }: { data: CardSearchResult | null; q: string; onSaved: () => void }) {
+  const { t } = useTranslation();
   const [source, setSource] = useState<'all' | 'anki' | 'quizlet'>('all');
   const anki = data?.anki ?? [];
   const qz = data?.quizlet ?? [];
@@ -422,21 +429,21 @@ function CardsPanel({ data, q, onSaved }: { data: CardSearchResult | null; q: st
   return (
     <div className="card space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-semibold">In your cards {data && <span className="text-(--text-secondary) font-normal text-sm">· {count}{data.anki_total > anki.length && source !== 'quizlet' ? '+' : ''}</span>}</h2>
+        <h2 className="font-semibold">{t('search.inYourCards')} {data && <span className="text-(--text-secondary) font-normal text-sm">· {count}{data.anki_total > anki.length && source !== 'quizlet' ? '+' : ''}</span>}</h2>
         <Segmented value={source} onChange={setSource}
-          options={[{ value: 'all', label: 'All' }, { value: 'anki', label: 'Anki' }, { value: 'quizlet', label: 'Quizlet' }]} />
+          options={[{ value: 'all', label: t('search.all') }, { value: 'anki', label: 'Anki' }, { value: 'quizlet', label: 'Quizlet' }]} />
       </div>
       {!data ? (
         <div className="space-y-2">{[0, 1, 2].map(i => <div key={i} className="skeleton h-14 rounded-lg" />)}</div>
       ) : count === 0 ? (
-        <p className="text-sm text-(--text-secondary) py-4 text-center">Not in any of your {source === 'all' ? 'decks or sets' : source === 'anki' ? 'Anki decks' : 'Quizlet sets'} yet.</p>
+        <p className="text-sm text-(--text-secondary) py-4 text-center">{t('search.notInAny', { where: source === 'all' ? t('search.whereAll') : source === 'anki' ? t('search.whereAnki') : t('search.whereQuizlet') })}</p>
       ) : (
         <div className="space-y-1.5 max-h-[70vh] overflow-y-auto -mr-2 pr-2">
           {source !== 'quizlet' && anki.map(h => <AnkiRow key={`a${h.note_id}`} h={h} q={q} onSaved={onSaved} />)}
           {source !== 'anki' && qz.map(h => <QuizletRow key={`q${h.id}`} h={h} q={q} onSaved={onSaved} />)}
         </div>
       )}
-      {data?.anki_error && source !== 'quizlet' && <p className="text-xs text-(--text-secondary)">Anki isn’t reachable — showing Quizlet only.</p>}
+      {data?.anki_error && source !== 'quizlet' && <p className="text-xs text-(--text-secondary)">{t('search.ankiUnreachable')}</p>}
     </div>
   );
 }
@@ -463,6 +470,7 @@ function RowShell({ front, back, q, badge, dot, children, open, setOpen }: {
 }
 
 function EditableField({ label, value, onSave }: { label: string; value: string; onSave: (v: string) => Promise<void> }) {
+  const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
@@ -472,7 +480,7 @@ function EditableField({ label, value, onSave }: { label: string; value: string;
       <div className="flex items-center justify-between">
         <span className="text-[10px] font-semibold uppercase tracking-wider text-(--text-secondary)">{label}</span>
         {!editing && (
-          <button onClick={() => { setDraft(value); setEditing(true); }} className="opacity-60 group-hover/f:opacity-100 text-(--text-secondary) hover:text-white" title="Edit">
+          <button onClick={() => { setDraft(value); setEditing(true); }} className="opacity-60 group-hover/f:opacity-100 text-(--text-secondary) hover:text-white" title={t('search.edit')}>
             <Pencil className="w-3.5 h-3.5" />
           </button>
         )}
@@ -482,9 +490,9 @@ function EditableField({ label, value, onSave }: { label: string; value: string;
           <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={Math.min(6, Math.max(2, Math.ceil(draft.length / 50)))} autoFocus
             className="input w-full text-sm font-mono py-2" />
           <div className="flex justify-end gap-2">
-            <button onClick={() => setEditing(false)} className="btn btn-secondary text-xs py-1 px-3">Cancel</button>
+            <button onClick={() => setEditing(false)} className="btn btn-secondary text-xs py-1 px-3">{t('common.cancel')}</button>
             <button disabled={saving} onClick={async () => { setSaving(true); try { await onSave(draft); setEditing(false); } finally { setSaving(false); } }}
-              className="btn btn-primary text-xs py-1 px-3 inline-flex items-center gap-1">{saving && <Loader2 className="w-3 h-3 animate-spin" />}Save</button>
+              className="btn btn-primary text-xs py-1 px-3 inline-flex items-center gap-1">{saving && <Loader2 className="w-3 h-3 animate-spin" />}{t('common.save')}</button>
           </div>
         </div>
       ) : (
@@ -495,13 +503,14 @@ function EditableField({ label, value, onSave }: { label: string; value: string;
 }
 
 function AnkiRow({ h, q, onSaved }: { h: AnkiHit; q: string; onSaved: () => void }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [fields, setFields] = useState(h.fields);
   const navigate = useNavigate();
   const deckLeaf = h.deck?.split('::').pop() ?? 'Anki';
   return (
     <RowShell front={stripHtml(fields[0]?.value ?? '')} back={stripHtml(fields[1]?.value ?? '')} q={q} open={open} setOpen={setOpen}
-      badge={`Anki · ${deckLeaf}`} dot={h.state ? STATE_DOT[h.state] : null}>
+      badge={`Anki · ${deckLeaf}`} dot={h.state && STATE_DOT[h.state] ? { ...STATE_DOT[h.state], label: t(STATE_DOT[h.state].label) } : null}>
       {fields.map((f, i) => (
         <EditableField key={f.name} label={f.name} value={f.value} onSave={async v => {
           await dictionary.updateNote(h.note_id, { [f.name]: v });
@@ -511,13 +520,14 @@ function AnkiRow({ h, q, onSaved }: { h: AnkiHit; q: string; onSaved: () => void
       ))}
       <div className="flex items-center justify-between pt-1 text-xs text-(--text-secondary)">
         <span className="truncate">{h.deck} · {h.model}</span>
-        {h.deck_id && <button onClick={() => navigate(`/anki/${h.deck_id}/study`)} className="hover-accent shrink-0 ml-2">Study deck →</button>}
+        {h.deck_id && <button onClick={() => navigate(`/anki/${h.deck_id}/study`)} className="hover-accent shrink-0 ml-2">{t('search.studyDeck')}</button>}
       </div>
     </RowShell>
   );
 }
 
 function QuizletRow({ h, q, onSaved }: { h: QuizletHit; q: string; onSaved: () => void }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [card, setCard] = useState(h);
   const navigate = useNavigate();
@@ -528,11 +538,11 @@ function QuizletRow({ h, q, onSaved }: { h: QuizletHit; q: string; onSaved: () =
   };
   return (
     <RowShell front={stripHtml(card.front)} back={stripHtml(card.back)} q={q} open={open} setOpen={setOpen}
-      badge={`Quizlet · ${card.title}`} dot={{ ...LEVEL_DOT[card.level] ?? LEVEL_DOT[0], label: LEVEL_LABEL[card.level] ?? LEVEL_LABEL[0] }}>
-      <EditableField label="Term" value={card.front} onSave={v => save(v, card.back)} />
-      <EditableField label="Definition" value={card.back} onSave={v => save(card.front, v)} />
+      badge={`Quizlet · ${card.title}`} dot={{ ...LEVEL_DOT[card.level] ?? LEVEL_DOT[0], label: t(LEVEL_LABEL[card.level] ?? LEVEL_LABEL[0]) }}>
+      <EditableField label={t('search.term')} value={card.front} onSave={v => save(v, card.back)} />
+      <EditableField label={t('search.definition')} value={card.back} onSave={v => save(card.front, v)} />
       <div className="flex justify-end pt-1 text-xs">
-        <button onClick={() => navigate(`/quizlet/${card.deck_id}/study`)} className="text-(--text-secondary) hover-accent">Open set →</button>
+        <button onClick={() => navigate(`/quizlet/${card.deck_id}/study`)} className="text-(--text-secondary) hover-accent">{t('search.openSet')}</button>
       </div>
     </RowShell>
   );
