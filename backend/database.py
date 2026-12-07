@@ -1110,6 +1110,34 @@ def create_quizlet_deck(title: str, url: str, cards: list[dict]) -> int:
         conn.commit()
         return deck_id
 
+def get_or_create_anki_anchor(anki_deck_id: int, title: str) -> int:
+    """Hidden quizlet_decks row (url 'anki:<id>') so Quizlet study modes can run on an Anki deck."""
+    active = get_active_account()
+    container_id = active["id"] if active else None
+    url = f"anki:{anki_deck_id}"
+    with get_db() as conn:
+        cursor = conn.cursor()
+        # IS (not =) so a NULL container_id matches too
+        cursor.execute("SELECT id FROM quizlet_decks WHERE url = ? AND container_id IS ?", (url, container_id))
+        row = cursor.fetchone()
+        if row:
+            return row[0]
+        cursor.execute(
+            "INSERT INTO quizlet_decks (title, url, card_count, container_id) VALUES (?, ?, 0, ?)",
+            (title, url, container_id)
+        )
+        conn.commit()
+        return cursor.lastrowid
+
+def anki_deck_id_of_anchor(quizlet_deck_id: int) -> Optional[int]:
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT url FROM quizlet_decks WHERE id = ?", (quizlet_deck_id,))
+        row = cursor.fetchone()
+        if row and (row[0] or "").startswith("anki:"):
+            return int(row[0][5:])
+        return None
+
 def get_quizlet_decks() -> list[dict]:
     active = get_active_account()
     container_id = active["id"] if active else None
@@ -1120,7 +1148,7 @@ def get_quizlet_decks() -> list[dict]:
                    COUNT(qf.card_id) as favorites_count
             FROM quizlet_decks qd
             LEFT JOIN quizlet_favorites qf ON qf.deck_id = qd.id
-            WHERE qd.container_id = ?
+            WHERE qd.container_id = ? AND COALESCE(qd.url, '') NOT LIKE 'anki:%'
             GROUP BY qd.id
             ORDER BY qd.created_at DESC
         """, (container_id,))

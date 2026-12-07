@@ -22,7 +22,7 @@ from database import (
     create_quizlet_deck, get_quizlet_decks, get_quizlet_deck, delete_quizlet_deck,
     rename_quizlet_deck, record_quizlet_review, get_quizlet_daily_counts,
     get_quizlet_deck_stats, get_quizlet_favorites, toggle_quizlet_favorite,
-    update_quizlet_card,
+    update_quizlet_card, get_or_create_anki_anchor,
     get_quizlet_study_state, set_quizlet_study_state, delete_quizlet_study_state,
     list_study_sessions, get_study_session, upsert_study_session, delete_study_session,
     get_quizlet_stats_data, search_quizlet_cards, add_quizlet_card, get_quizlet_set_words,
@@ -2072,6 +2072,10 @@ class QuizletSaveRequest(BaseModel):
     cards: list[dict]  # [{front, back}]
 
 
+class QuizletOnAnkiRequest(BaseModel):
+    enabled: bool
+
+
 class QuizletReviewRequest(BaseModel):
     card_id: int
     ease: int  # 1=Again, 2=Got it
@@ -2186,6 +2190,24 @@ async def quizlet_save_deck(request: QuizletSaveRequest, _: str = Depends(requir
         return {"success": True, "deck_id": deck_id}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/settings/quizlet-on-anki")
+async def get_quizlet_on_anki(_: dict = Depends(require_auth)):
+    active = get_active_account()
+    return {"enabled": get_setting(f"quizlet_on_anki:{active['id'] if active else None}", "1") == "1"}
+
+
+@app.put("/api/settings/quizlet-on-anki")
+async def put_quizlet_on_anki(request: QuizletOnAnkiRequest, _: dict = Depends(require_auth)):
+    active = get_active_account()
+    set_setting(f"quizlet_on_anki:{active['id'] if active else None}", "1" if request.enabled else "0")
+    return {"enabled": request.enabled}
+
+
+@app.post("/api/anki-study/{anki_deck_id}")
+async def anki_study_anchor(anki_deck_id: int, _: dict = Depends(require_auth)):
+    return {"quizlet_deck_id": get_or_create_anki_anchor(anki_deck_id, str(anki_deck_id))}
 
 
 @app.get("/api/quizlet/decks")
