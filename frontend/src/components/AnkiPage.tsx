@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 /** Anki's own screens (Statistics, Deck Options, Card Info), served by the engine through
  *  /anki-pages and shown exactly as Anki Desktop shows them. */
@@ -28,6 +29,7 @@ interface AnkiPageModalProps {
 }
 
 export function AnkiPageModal({ title, path, onClose, onSaved }: AnkiPageModalProps) {
+  const { t } = useTranslation();
   const frame = useRef<HTMLIFrameElement>(null);
   const callbacks = useRef({ onClose, onSaved });
   callbacks.current = { onClose, onSaved };
@@ -59,7 +61,7 @@ export function AnkiPageModal({ title, path, onClose, onSaved }: AnkiPageModalPr
         <div className="flex items-center justify-between gap-3 px-4 pb-3 border-b border-(--bg-tertiary)"
           style={{ paddingTop: 'max(0.75rem, var(--safe-top, env(safe-area-inset-top, 0px)))' }}>
           <h2 className="font-semibold truncate">{title}</h2>
-          <button onClick={onClose} className="icon-btn" title="Close">
+          <button onClick={onClose} className="icon-btn" title={t('common.close')}>
             <X className="w-4 h-4" />
           </button>
         </div>

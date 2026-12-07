@@ -27,7 +27,7 @@ export function ProfilesModal({ isOpen, onClose, onSwitch }: { isOpen: boolean; 
       setActive(data.active_account_id);
       setUser(me);
       setError('');
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not load profiles'); }
+    } catch (e) { setError(e instanceof Error ? e.message : t('profiles.loadFailed')); }
   };
 
   useEffect(() => {
@@ -37,7 +37,7 @@ export function ProfilesModal({ isOpen, onClose, onSwitch }: { isOpen: boolean; 
   const run = async (label: string, action: () => Promise<unknown>, after?: () => void) => {
     setBusy(label); setError(''); setNotice('');
     try { await action(); await load(); after?.(); }
-    catch (e) { setError(e instanceof Error ? e.message : 'That didn’t work'); }
+    catch (e) { setError(e instanceof Error ? e.message : t('profiles.failed')); }
     finally { setBusy(''); }
   };
 

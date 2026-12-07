@@ -25,7 +25,7 @@ export function SyncConflictModal({ isOpen, recommendation = 'choose', onClose, 
       onResolved();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed');
+      setError(err instanceof Error ? err.message : t('syncConflict.uploadFailed'));
     } finally {
       setResolving(false);
     }
@@ -39,7 +39,7 @@ export function SyncConflictModal({ isOpen, recommendation = 'choose', onClose, 
       onResolved();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Download failed');
+      setError(err instanceof Error ? err.message : t('syncConflict.downloadFailed'));
     } finally {
       setResolving(false);
     }
@@ -71,10 +71,10 @@ export function SyncConflictModal({ isOpen, recommendation = 'choose', onClose, 
 
           {recommendation !== 'choose' && (
             <div className="p-3 bg-(--accent)/10 border border-(--accent)/30 rounded-lg text-sm">
-              <span className="font-medium">AnkiWeb recommends: </span>
+              <span className="font-medium">{t('syncConflict.recommends')} </span>
               {recommendation === 'download'
-                ? 'Download from AnkiWeb (server has the latest data)'
-                : 'Upload to AnkiWeb (local collection is the source)'}
+                ? t('syncConflict.recommendDownload')
+                : t('syncConflict.recommendUpload')}
             </div>
           )}
 

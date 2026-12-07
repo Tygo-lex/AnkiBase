@@ -144,7 +144,17 @@
     "loggingIn": "Logging in…",
     "loginButton": "Log in",
     "password": "Password",
-    "username": "Username"
+    "username": "Username",
+    "tooMany": "Too many attempts. Try again in {{s}}s.",
+    "wrongAttempts": "Wrong username or password — {{used}}/{{max}} attempts",
+    "wrong": "Wrong username or password",
+    "unreachable": "Couldn't reach {{server}}. Check the address, or try again when you're online.",
+    "serverFailed": "Could not change the server",
+    "use": "Use",
+    "noServer": "No server",
+    "change": "change",
+    "useOnDevice": "Use on this {{device}} only",
+    "withoutServer": "Decks, studying, stats and sync with AnkiWeb (or your own sync server) all work without a server.\nStories, AI and Quizlet need one; you can add it later in Settings."
   },
   "nav": {
     "decks": "Decks",
@@ -263,7 +273,12 @@
     "title": "Sync conflict",
     "uploading": "Uploading…",
     "uploadLocal": "Keep this one",
-    "uploadLocalDesc": "Upload it and replace the server's"
+    "uploadLocalDesc": "Upload it and replace the server's",
+    "uploadFailed": "Upload failed",
+    "downloadFailed": "Download failed",
+    "recommends": "AnkiWeb recommends:",
+    "recommendDownload": "Download from AnkiWeb (server has the latest data)",
+    "recommendUpload": "Upload to AnkiWeb (local collection is the source)"
   },
   "sync": {
     "sync": "Sync"
@@ -285,7 +300,9 @@
     "deleteWarning": "This can't be undone.",
     "add": "New profile",
     "create": "Create",
-    "namePlaceholder": "Name, e.g. Japanese or Alex"
+    "namePlaceholder": "Name, e.g. Japanese or Alex",
+    "loadFailed": "Could not load profiles",
+    "failed": "That didn’t work"
   },
   "users": {
     "title": "Users",
@@ -329,7 +346,10 @@
     "saving": "Saving…",
     "delete": "Delete user",
     "deleteTitle": "Delete {{name}}?",
-    "deleteText": "They're signed out everywhere. Profiles and their collections stay."
+    "deleteText": "They're signed out everywhere. Profiles and their collections stay.",
+    "loadFailed": "Could not load users",
+    "saveFailed": "Could not save",
+    "deleteFailed": "Could not delete"
   },
   "setup": {
     "welcome": "Welcome to AnkiBase",

@@ -55,13 +55,13 @@ export function Login() {
         setError('');
         sessionStorage.removeItem(SS_UNTIL);
       } else {
-        setError(`Too many attempts. Try again in ${s}s.`);
+        setError(t('login.tooMany', { s }));
       }
     };
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [lockedUntil]);
+  }, [lockedUntil, t]);
 
   const lock = (until: number) => {
     setLockedUntil(until);
@@ -97,9 +97,9 @@ export function Login() {
       if (waitSeconds !== undefined) {
         lock(Date.now() + waitSeconds * 1000);
       } else if (remaining !== undefined) {
-        setError(`Wrong username or password — ${MAX_ATTEMPTS - remaining}/${MAX_ATTEMPTS} attempts`);
+        setError(t('login.wrongAttempts', { used: MAX_ATTEMPTS - remaining, max: MAX_ATTEMPTS }));
       } else {
-        setError('Wrong username or password');
+        setError(t('login.wrong'));
       }
     } finally {
       setLoading(false);
@@ -115,9 +115,9 @@ export function Login() {
       const next = await appStatus.setServer(url);
       setEditingServer(false);
       if (!next.server) window.location.replace('/');
-      else if (!next.online) setServerError(`Couldn't reach ${next.server}. Check the address, or try again when you're online.`);
+      else if (!next.online) setServerError(t('login.unreachable', { server: next.server }));
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : 'Could not change the server');
+      setServerError(err instanceof Error ? err.message : t('login.serverFailed'));
     }
   };
   const serverHost = app?.server ? app.server.replace(/^https?:\/\//, '') : '';
@@ -135,12 +135,12 @@ export function Login() {
               <form onSubmit={e => { e.preventDefault(); saveServer(serverUrl); }} className="flex gap-2 mt-3">
                 <input value={serverUrl} onChange={e => setServerUrl(e.target.value)} className="input flex-1 min-w-0" autoFocus
                   placeholder="anki.example.com" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-                <button className="btn btn-primary" type="submit">Use</button>
+                <button className="btn btn-primary" type="submit">{t('login.use')}</button>
               </form>
             ) : (
               <button onClick={() => { setServerUrl(app?.server ?? ''); setEditingServer(true); }}
                 className="inline-flex items-center gap-1.5 text-sm text-(--text-secondary) hover:text-white">
-                <Server className="w-3.5 h-3.5" />{serverHost || 'No server'} · <span className="text-(--accent)">change</span>
+                <Server className="w-3.5 h-3.5" />{serverHost || t('login.noServer')} · <span className="text-(--accent)">{t('login.change')}</span>
               </button>
             )}
             {serverError && <p className="text-(--error) text-sm mt-2">{serverError}</p>}
@@ -201,11 +201,10 @@ export function Login() {
         {isNative && (
           <div className="mt-6 pt-5 border-t border-(--bg-tertiary) space-y-3">
             <button onClick={() => saveServer(null)} className="btn btn-secondary w-full flex items-center justify-center gap-2">
-              <Smartphone className="w-4 h-4" /> Use on this {device} only
+              <Smartphone className="w-4 h-4" /> {t('login.useOnDevice', { device })}
             </button>
             <p className="text-xs text-(--text-secondary) text-center leading-relaxed">
-              Decks, studying, stats and sync with AnkiWeb (or your own sync server) all work without a server.
-              Stories, AI and Quizlet need one; you can add it later in Settings.
+              {t('login.withoutServer')}
             </p>
           </div>
         )}

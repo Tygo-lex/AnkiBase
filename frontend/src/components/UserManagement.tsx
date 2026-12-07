@@ -124,7 +124,7 @@ export function UserManagement() {
       const data = await usersApi.list();
       setList(data.users);
       setProfiles(data.profiles);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not load users'); }
+    } catch (e) { setError(e instanceof Error ? e.message : t('users.loadFailed')); }
   };
   useEffect(() => {
     load();
@@ -166,14 +166,14 @@ export function UserManagement() {
       setOpen(null);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save');
+      setError(e instanceof Error ? e.message : t('users.saveFailed'));
     } finally { setSaving(false); }
   };
 
   const remove = async (u: UserInfo) => {
     setConfirmDelete(null);
     try { await usersApi.delete(u.id); setOpen(null); await load(); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not delete'); }
+    catch (e) { setError(e instanceof Error ? e.message : t('users.deleteFailed')); }
   };
 
   const footer = (u?: UserInfo) => (
