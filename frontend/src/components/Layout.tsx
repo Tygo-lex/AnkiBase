@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useNavigate, Link, useLocation } from 'react-router-dom';
 import { BookOpen, Search, Sparkles, RefreshCw, LogOut, Layers, X, Upload, BarChart3, Library, Menu, Settings, CheckCircle, AlertCircle, CloudOff, ChevronDown } from 'lucide-react';
-import { auth, update, type User } from '../api';
+import { auth, type User } from '../api';
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Logo } from './Logo';
@@ -92,9 +92,10 @@ export function Layout() {
   const can = (p: keyof NonNullable<User['permissions']>) => me?.permissions ? me.permissions[p] : true;
   const [showSyncConflict, setShowSyncConflict] = useState(false);
   const [syncConflictRecommendation, setSyncConflictRecommendation] = useState<'choose' | 'download' | 'upload'>('choose');
-  const [hasUpdate, setHasUpdate] = useState(false);
+  // The fork updates through docker compose pull, so the upstream update check stays off.
+  const hasUpdate = false;
   const [showUpdateModal, setShowUpdateModal] = useState(false);
-  const [dockerInstall, setDockerInstall] = useState(false);
+  const dockerInstall = false;
 
   // `symbol`: the SF Symbol for the iPhone app's own tab bar.
   const navItems = [
@@ -171,7 +172,6 @@ export function Layout() {
 
   useEffect(() => {
     // The app updates through SideStore; the server's own update is in Settings → Server.
-    if (!isNative) update.check().then(r => { if (r.has_update) setHasUpdate(true); setDockerInstall(!!r.docker); }).catch(() => {});
   }, []);
 
   const handleLogout = async () => {

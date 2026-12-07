@@ -169,7 +169,8 @@ function Reviewer({ deckId }: { deckId: number }) {
       <button onClick={undo} disabled={!reviewed || busy} title="Undo (Ctrl+Z)" className="icon-btn shrink-0 disabled:opacity-30"><Undo2 className="w-4 h-4" /></button>
     </div>
   );
-  const modeBar = <AnkiModeBar deckId={deckId} />;
+  // The mode tiles step aside once you start reviewing.
+  const modeBar = !reviewed && !revealed && <AnkiModeBar deckId={deckId} />;
 
   if (error) {
     return (
