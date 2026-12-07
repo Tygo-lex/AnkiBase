@@ -32,7 +32,7 @@ export function Chat() {
     if (busy || (!input.trim() && !files.length)) return;
     const form = new FormData();
     form.append('provider', provider);
-    form.append('message', input.trim());
+    form.append('message', input.trim() || t('chat.defaultPrompt'));
     if (conversation) form.append('conversation_id', conversation);
     files.forEach(f => form.append('files', f));
     setMessages(m => [...m, { role: 'user', text: input.trim(), files: files.map(f => f.name) }, { role: 'assistant', text: '', tools: [] }]);

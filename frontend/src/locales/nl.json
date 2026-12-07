@@ -1424,7 +1424,8 @@
     "intro": "Upload foto's van je boek, een pdf of aantekeningen en zeg wat je wilt leren. De AI maakt er een Anki-deck van met term/definitie-kaarten, die ook werken in Learn, Test en Match.",
     "practise": "{{deck}} oefenen",
     "attach": "Bestanden toevoegen",
-    "placeholder": "Bijv. \"Maak kaarten van de Franse woorden op deze pagina's\""
+    "placeholder": "Bijv. \"Maak kaarten van de Franse woorden op deze pagina's\"",
+    "defaultPrompt": "Maak term/definitie-kaarten van deze bestanden."
   },
   "aiLinks": {
     "title": "AI-accounts",

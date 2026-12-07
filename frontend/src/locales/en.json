@@ -1424,7 +1424,8 @@
     "intro": "Upload photos of your book, a PDF or notes and say what you want to learn. The AI turns it into an Anki deck with term/definition cards that also work in Learn, Test and Match.",
     "practise": "Practise {{deck}}",
     "attach": "Attach files",
-    "placeholder": "E.g. \"Make cards of the French words on these pages\""
+    "placeholder": "E.g. \"Make cards of the French words on these pages\"",
+    "defaultPrompt": "Make term/definition cards from these files."
   },
   "aiLinks": {
     "title": "AI accounts",
