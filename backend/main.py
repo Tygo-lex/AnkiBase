@@ -2340,6 +2340,40 @@ async def maker_update_note(note_id: int, request: MakerNoteUpdate, client: Anki
         raise HTTPException(status_code=502, detail=str(e))
 
 
+@app.post("/api/quizlet/migrate-to-anki")
+async def quizlet_migrate_to_anki(client: AnkiConnectClient = Depends(get_anki_client), _: str = Depends(require("import"))):
+    """Turn every Quizlet set into an Anki deck (Basic notes, images as media), and delete each
+    set only once its deck is in Anki. Learn progress and stars stay behind with the set."""
+    import base64, httpx
+    existing = set(await client.get_deck_names())
+    done, failed = [], []
+    for summary in get_quizlet_decks():
+        deck = get_quizlet_deck(summary["id"])
+        name = deck["title"].replace("::", " - ").strip() or f"Quizlet {deck['id']}"
+        if name in existing:
+            name = f"{name} (Quizlet)"
+        try:
+            await _maker_ensure_deck(client, name)
+            front, back = (await client.get_model_field_names("Basic"))[:2]
+            async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as http:
+                for card in deck["cards"]:
+                    image = card.get("image")
+                    if image and image.startswith("http"):
+                        try:
+                            r = await http.get(image)
+                            image = f"data:{r.headers.get('content-type', 'image/jpeg')};base64,{base64.b64encode(r.content).decode()}"
+                        except httpx.HTTPError:
+                            image = None
+                    definition = await _maker_with_image(client, card["back"], image)
+                    await client.add_note(name, "Basic", {front: card["front"], back: definition}, allow_duplicate=True)
+            delete_quizlet_deck(deck["id"])
+            existing.add(name)
+            done.append({"title": deck["title"], "deck": name, "cards": len(deck["cards"])})
+        except (AnkiError, httpx.HTTPError) as e:
+            failed.append({"title": deck["title"], "error": str(e)})
+    return {"migrated": done, "failed": failed}
+
+
 @app.get("/api/quizlet/decks")
 async def quizlet_list_decks(_: str = Depends(require_auth)):
     return {"decks": get_quizlet_decks()}
