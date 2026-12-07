@@ -38,7 +38,8 @@ export function DeckMaker() {
     setNotes(r.notes);
     setRows(r.notes.filter(isPlainSimple).map(n => {
       const [term = '', definition = ''] = Object.values(n.fields);
-      return newRow({ note_id: n.note_id, term: text(term), definition: text(definition) });
+      const row = { note_id: n.note_id, term: text(term), definition: text(definition) };
+      return newRow({ ...row, orig: row.term + '\u0000' + row.definition });
     }));
     setDeleted([]);
   }, []);
@@ -59,7 +60,8 @@ export function DeckMaker() {
     setBusy(true);
     setError(null);
     try {
-      const filled = rows.filter(r => r.term.trim() || r.definition.trim() || r.term_image || r.definition_image);
+      const filled = rows.filter(r => (r.term.trim() || r.definition.trim() || r.term_image || r.definition_image)
+        && (!r.note_id || r.term_image || r.definition_image || r.term + '\u0000' + r.definition !== r.orig));
       await maker.saveSimple(deckName, filled.map(r => ({ note_id: r.note_id, term: r.term, definition: r.definition, term_image: r.term_image, definition_image: r.definition_image })), deleted, reverse);
       if (practise) {
         const id = (await decks.names()).decks[deckName];

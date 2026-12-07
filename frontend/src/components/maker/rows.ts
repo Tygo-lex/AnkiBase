@@ -1,9 +1,10 @@
 import type { MakerRow } from '../../api';
 
-export type Row = MakerRow & { key: string };
+/** `orig` is the loaded term/definition, so untouched notes aren't written back (that would drop their formatting). */
+export type Row = MakerRow & { key: string; orig?: string };
 
 let nextKey = 0;
-export const newRow = (r: Partial<MakerRow> = {}): Row => ({ key: `r${nextKey++}`, term: '', definition: '', ...r });
+export const newRow = (r: Partial<Omit<Row, "key">> = {}): Row => ({ key: `r${nextKey++}`, term: '', definition: '', ...r });
 
 /** One pasted line becomes a row: split on the first tab, else ';', else ','. Empty lines are skipped. */
 export function parsePaste(text: string): [string, string][] {
