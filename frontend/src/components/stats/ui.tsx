@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Table2, BarChart3 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 export interface TipRow { color?: string; label: string; value: string }
 
@@ -40,6 +41,7 @@ export interface TableData { columns: string[]; rows: (string | number)[][] }
 export function ChartCard({ title, subtitle, summary, actions, table, children, className = '' }: {
   title: string; subtitle?: string; summary?: ReactNode; actions?: ReactNode; table?: TableData; children: ReactNode; className?: string;
 }) {
+  const { t } = useTranslation();
   const [asTable, setAsTable] = useState(false);
   return (
     <section className={`card space-y-4 min-w-0 ${className}`}>
@@ -51,7 +53,7 @@ export function ChartCard({ title, subtitle, summary, actions, table, children, 
         <div className="flex items-center gap-1.5 shrink-0">
           {actions}
           {table && (
-            <button onClick={() => setAsTable(t => !t)} title={asTable ? 'Show chart' : 'Show table'} aria-pressed={asTable}
+            <button onClick={() => setAsTable(t => !t)} title={asTable ? t('stats.ui.showChart') : t('stats.ui.showTable')} aria-pressed={asTable}
               className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${asTable ? 'bg-(--accent)/15 text-(--accent)' : 'bg-(--bg-tertiary) text-(--text-secondary) hover:text-white'}`}>
               {asTable ? <BarChart3 className="w-4 h-4" /> : <Table2 className="w-4 h-4" />}
             </button>

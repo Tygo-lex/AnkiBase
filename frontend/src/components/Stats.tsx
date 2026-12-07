@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { RefreshCw, AlertTriangle, ChevronDown, BarChart3 } from 'lucide-react';
 import { AnkiPageModal } from './AnkiPage';
 import { decks, quizlet as quizletApi, stats, type StatsOverview, type StatsPeriod } from '../api';
+import { useTranslation } from 'react-i18next';
 import { Segmented } from './quizlet/ui';
 import {
   TodaySection, ReviewsChart, FutureDue, CalendarHeatmap, CardCounts, Intervals, Ease, Added,
@@ -26,6 +27,7 @@ function loadFilters(): Filters {
 }
 
 export function Stats() {
+  const { t } = useTranslation();
   const [filters, setFilters] = useState<Filters>(loadFilters);
   const [ankiDecks, setAnkiDecks] = useState<string[]>([]);
   const [deckIds, setDeckIds] = useState<Record<string, number>>({});
@@ -55,7 +57,7 @@ export function Stats() {
     const anki = scope.startsWith('a:') || scope === 'all' || scope === 'anki';
     stats.overview({ deck, anki, quizlet: quizletParam, period, refresh: refreshTick > 0 })
       .then(r => { if (!cancelled) { setData(r); setError(null); } })
-      .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load statistics'); })
+      .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : t('stats.loadFailed')); })
       .finally(() => { if (!cancelled) setLoadedKey(requestKey); });
     try { localStorage.setItem(STORE_KEY, JSON.stringify(filters)); } catch { /* storage unavailable */ }
     return () => { cancelled = true; };
@@ -71,18 +73,18 @@ export function Stats() {
     <div className="space-y-4 pb-8">
       {ankiStats && (() => {
         const deckId = filters.scope.startsWith('a:') ? deckIds[filters.scope.slice(2)] : undefined;
-        return <AnkiPageModal title="Anki's statistics" path={deckId ? `graphs?deck=${deckId}` : 'graphs?search='}
+        return <AnkiPageModal title={t('stats.ankiStats')} path={deckId ? `graphs?deck=${deckId}` : 'graphs?search='}
           onClose={() => setAnkiStats(false)} />;
       })()}
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-xl font-bold">Statistics</h2>
+        <h2 className="text-xl font-bold">{t('stats.title')}</h2>
         <div className="flex items-center gap-2">
-          <button onClick={() => setAnkiStats(true)} title="The Statistics screen of Anki Desktop"
+          <button onClick={() => setAnkiStats(true)} title={t('stats.ankiStatsTitle')}
             className="h-9 px-3 rounded-lg bg-(--bg-tertiary) flex items-center gap-2 text-sm text-(--text-secondary) hover:text-white transition-colors">
             <BarChart3 className="w-4 h-4" />
-            Anki's statistics
+            {t('stats.ankiStats')}
           </button>
-          <button onClick={() => setRefreshTick(t => t + 1)} title="Refresh" disabled={loading}
+          <button onClick={() => setRefreshTick(n => n + 1)} title={t('stats.refresh')} disabled={loading}
             className="w-9 h-9 rounded-lg bg-(--bg-tertiary) flex items-center justify-center text-(--text-secondary) hover:text-white transition-colors">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -94,11 +96,11 @@ export function Stats() {
         <div className="relative">
           <select value={filters.scope} onChange={e => set({ scope: e.target.value })}
             className="input appearance-none h-9 !py-0 !pl-3 !pr-9 text-sm cursor-pointer max-w-[16rem] truncate">
-            <option value="all">Everything</option>
-            <option value="anki">Everything in Anki</option>
-            <option value="quizlet">Everything in Quizlet</option>
+            <option value="all">{t('stats.everything')}</option>
+            <option value="anki">{t('stats.everythingAnki')}</option>
+            <option value="quizlet">{t('stats.everythingQuizlet')}</option>
             {ankiDecks.length > 0 && (
-              <optgroup label="Anki decks">
+              <optgroup label={t('stats.ankiDecks')}>
                 {ankiDecks.map(d => {
                   const depth = d.split('::').length - 1;
                   return <option key={d} value={`a:${d}`}>{'  '.repeat(depth)}{d.split('::').pop()}</option>;
@@ -106,7 +108,7 @@ export function Stats() {
               </optgroup>
             )}
             {quizletSets.length > 0 && (
-              <optgroup label="Quizlet sets">
+              <optgroup label={t('stats.quizletSets')}>
                 {quizletSets.map(s => <option key={s.id} value={`q:${s.id}`}>{s.title}</option>)}
               </optgroup>
             )}
@@ -114,20 +116,20 @@ export function Stats() {
           <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-(--text-secondary)" />
         </div>
         <Segmented size="md" value={filters.period} onChange={v => set({ period: v })}
-          options={[{ value: '1m', label: '1 month' }, { value: '3m', label: '3 months' }, { value: '1y', label: '1 year' }, { value: 'all', label: 'All' }]} />
+          options={[{ value: '1m', label: t('stats.p1m') }, { value: '3m', label: t('stats.p3m') }, { value: '1y', label: t('stats.p1y') }, { value: 'all', label: t('stats.pAll') }]} />
       </div>
 
       {error && <div className="card text-sm text-(--error) flex items-center gap-2"><AlertTriangle className="w-4 h-4" />{error}</div>}
       {data?.anki_error && (
         <div className="card text-sm flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 text-(--warning) shrink-0 mt-0.5" />
-          <span><span className="font-medium">Anki stats unavailable.</span> <span className="text-(--text-secondary)">{data.anki_error}</span></span>
+          <span><span className="font-medium">{t('stats.ankiUnavailable')}</span> <span className="text-(--text-secondary)">{data.anki_error}</span></span>
         </div>
       )}
 
       {first ? (
         <div className="space-y-4">
-          <p className="text-sm text-(--text-secondary)">Crunching your collection… the first load reads every card, so big collections take a moment.</p>
+          <p className="text-sm text-(--text-secondary)">{t('stats.crunching')}</p>
           {[120, 200, 280].map(h => <div key={h} className="skeleton rounded-xl" style={{ height: h }} />)}
         </div>
       ) : data && (
@@ -147,7 +149,7 @@ export function Stats() {
           </div>
           {qz && <QuizletInsights quizlet={qz} />}
           <p className="text-xs text-(--text-secondary) text-center">
-            Days start at {data.rollover_hours}:00 (Anki’s default) in your timezone · Mature = interval of 21+ days
+            {t('stats.footer', { hours: data.rollover_hours })}
           </p>
         </div>
       )}

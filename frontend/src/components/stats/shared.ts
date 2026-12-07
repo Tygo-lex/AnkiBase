@@ -1,3 +1,4 @@
+import i18n from 'i18next';
 import type { StatsPeriod } from '../../api';
 
 /**
@@ -23,19 +24,19 @@ export const C = {
 
 /** Bottom → top. This order passes the colorblind/normal-vision adjacency checks. */
 export const REVIEW_STACK = [
-  { key: 'learn', label: 'Learning', color: C.learning },
-  { key: 'young', label: 'Young', color: C.young },
-  { key: 'filtered', label: 'Filtered', color: C.filtered },
-  { key: 'relearn', label: 'Relearning', color: C.relearning },
-  { key: 'mature', label: 'Mature', color: C.mature },
-  { key: 'quizlet', label: 'Quizlet', color: C.quizlet },
+  { key: 'learn', get label() { return i18n.t('stats.state.learning'); }, color: C.learning },
+  { key: 'young', get label() { return i18n.t('stats.state.young'); }, color: C.young },
+  { key: 'filtered', get label() { return i18n.t('stats.state.filtered'); }, color: C.filtered },
+  { key: 'relearn', get label() { return i18n.t('stats.state.relearning'); }, color: C.relearning },
+  { key: 'mature', get label() { return i18n.t('stats.state.mature'); }, color: C.mature },
+  { key: 'quizlet', get label() { return i18n.t('stats.state.quizlet'); }, color: C.quizlet },
 ] as const;
 
 export const BUTTONS = [
-  { label: 'Again', color: C.again },
-  { label: 'Hard', color: C.hard },
-  { label: 'Good', color: C.good },
-  { label: 'Easy', color: C.easy },
+  { get label() { return i18n.t('stats.button.again'); }, color: C.again },
+  { get label() { return i18n.t('stats.button.hard'); }, color: C.hard },
+  { get label() { return i18n.t('stats.button.good'); }, color: C.good },
+  { get label() { return i18n.t('stats.button.easy'); }, color: C.easy },
 ] as const;
 
 export const PERIOD_DAYS: Record<StatsPeriod, number | null> = { '1m': 30, '3m': 91, '1y': 365, all: null };
@@ -57,7 +58,7 @@ export function bucketStart(d: Date, b: Bucket): Date {
 export function bucketLabel(d: Date, b: Bucket, long = false): string {
   if (b === 'month') return d.toLocaleDateString(undefined, { month: long ? 'long' : 'short', year: long || d.getUTCMonth() === 0 ? 'numeric' : undefined, timeZone: 'UTC' });
   const s = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  return b === 'week' && long ? `Week of ${s}` : s;
+  return b === 'week' && long ? i18n.t('stats.weekOf', { date: s }) : s;
 }
 
 /**
@@ -95,18 +96,18 @@ export const compact = (n: number) => (Math.abs(n) >= 1000 ? `${(n / 1000).toFix
 export const pct = (num: number, den: number, digits = 0) => (den > 0 ? `${((num / den) * 100).toFixed(digits)}%` : '—');
 
 export function fmtDuration(seconds: number): string {
-  if (seconds < 60) return `${Math.round(seconds)}s`;
+  if (seconds < 60) return i18n.t('stats.unit.s', { n: Math.round(seconds) });
   const m = seconds / 60;
-  if (m < 60) return `${m < 10 ? m.toFixed(1) : Math.round(m)} min`;
+  if (m < 60) return i18n.t('stats.unit.min', { n: m < 10 ? m.toFixed(1) : Math.round(m) });
   const h = m / 60;
-  return `${h < 10 ? h.toFixed(1) : Math.round(h)} h`;
+  return i18n.t('stats.unit.h', { n: h < 10 ? h.toFixed(1) : Math.round(h) });
 }
 
 export function fmtIvl(days: number): string {
-  if (days < 31) return `${days}d`;
+  if (days < 31) return i18n.t('stats.unit.d', { n: days });
   const trim = (n: number) => String(Number(n.toFixed(1)));
-  if (days < 365) return `${trim(days / 30)}mo`;
-  return `${trim(days / 365)}y`;
+  if (days < 365) return i18n.t('stats.unit.mo', { n: trim(days / 30) });
+  return i18n.t('stats.unit.y', { n: trim(days / 365) });
 }
 
 // --- recharts styling -------------------------------------------------------
