@@ -11,17 +11,11 @@ import {
 } from 'lucide-react';
 import { Flashcard, useFlashcard } from 'react-quizlet-flashcard';
 import 'react-quizlet-flashcard/dist/index.css';
-import FlashcardsIcon  from '../assets/icons/brand-flashcards.svg?react';
-import LearnIcon       from '../assets/icons/brand-learn.svg?react';
-import WriteIcon       from '../assets/icons/brand-write.svg?react';
-import TestIcon       from '../assets/icons/brand-test.svg?react';
-import BlocksIcon     from '../assets/icons/brand-blocks.svg?react';
-import BlastIcon      from '../assets/icons/brand-blast.svg?react';
-import MatchIcon      from '../assets/icons/brand-match.svg?react';
 import { quizlet, studySessions, type QuizletCard } from '../api';
 import { useSessionSaver } from '../hooks/useSessionSaver';
 import { shuffle } from './quizlet/shared';
 import { Toggle } from './quizlet/ui';
+import { MODES, ModeGrid, type StudyMode } from './quizlet/ModeGrid';
 import { levels as learnLevelsOf, type Level, type LearnState } from './quizlet/learnEngine';
 import { LearnMode } from './quizlet/LearnMode';
 import { TestMode } from './quizlet/TestMode';
@@ -73,108 +67,10 @@ function DonutChart({ percent }: { percent: number }) {
   );
 }
 
-type StudyMode = 'flashcards' | 'learn' | 'write' | 'test' | 'blocks' | 'blast' | 'match';
 
 interface FlashcardsSaved {
   queue: number[]; index: number; known: number[]; unknown: number[];
   trackProgress: boolean; isShuffled: boolean; frontSide: 'term' | 'definition'; studyStarredOnly: boolean;
-}
-
-const MODES: { id: StudyMode; label: string; Icon: typeof FlashcardsIcon; active: boolean }[] = [
-  { id: 'flashcards', label: 'Flashcards', Icon: FlashcardsIcon, active: true },
-  { id: 'learn',      label: 'Learn',      Icon: LearnIcon,      active: true },
-  { id: 'test',       label: 'Test',       Icon: TestIcon,       active: true },
-  { id: 'blocks',     label: 'Blocks',     Icon: BlocksIcon,     active: true },
-  { id: 'blast',      label: 'Blast',      Icon: BlastIcon,      active: true },
-  { id: 'match',      label: 'Match',      Icon: MatchIcon,      active: true },
-];
-
-// desktop: 3-col grid, icon left + label right
-// mobile: rendered separately below progress bar as 2-col grid, icon+label stacked
-/** Learn and Write share one tile; the chevron on its right switches between them. */
-const LEARN_VARIANTS = {
-  learn: { label: 'Learn', Icon: LearnIcon },
-  write: { label: 'Write', Icon: WriteIcon },
-} as const;
-
-function ModeGrid({ mobile = false, activeMode = 'flashcards', onModeClick }: { mobile?: boolean; activeMode?: StudyMode; onModeClick?: (id: StudyMode) => void }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (e: PointerEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
-    window.addEventListener('pointerdown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('pointerdown', onDown); window.removeEventListener('keydown', onKey); };
-  }, [menuOpen]);
-
-  const tileClass = (isCurrent: boolean, active = true) => `rounded-lg font-medium transition-colors ${
-    mobile
-      ? 'flex flex-col items-center justify-center gap-1.5 py-4 px-2 text-xs'
-      : 'flex items-center gap-3 px-4 py-3 text-sm'
-  } ${
-    !active
-      ? 'bg-(--bg-secondary) text-(--text-secondary) opacity-40 cursor-not-allowed'
-      : isCurrent
-      ? 'bg-(--accent)/10 text-(--accent)'
-      : 'bg-(--bg-secondary) text-(--text-secondary) hover:bg-(--bg-tertiary) hover:text-white'
-  }`;
-  const iconClass = mobile ? 'w-8 h-8' : 'w-6 h-6';
-  const iconStyle = { color: 'rgba(var(--accent-rgb), 0.55)' };
-
-  return (
-    <div className={mobile ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-3 gap-2'}>
-      {MODES.map(({ id, label, Icon, active }) => {
-        if (id === 'learn') {
-          const shown = activeMode === 'write' ? 'write' : 'learn';
-          const other = shown === 'learn' ? 'write' : 'learn';
-          const { label: shownLabel, Icon: ShownIcon } = LEARN_VARIANTS[shown];
-          const { label: otherLabel, Icon: OtherIcon } = LEARN_VARIANTS[other];
-          const isCurrent = activeMode === 'learn' || activeMode === 'write';
-          return (
-            <div key={id} ref={menuRef} className="relative">
-              <button onClick={() => onModeClick?.(shown)} className={`${tileClass(isCurrent)} w-full h-full ${mobile ? '' : 'pr-11'}`}>
-                <ShownIcon className={iconClass} style={iconStyle} />
-                {shownLabel}
-              </button>
-              <button
-                onClick={() => setMenuOpen(o => !o)}
-                aria-label="More Learn modes" aria-expanded={menuOpen}
-                className={`absolute ${mobile ? 'top-1.5 right-1.5' : 'top-1/2 -translate-y-1/2 right-2'} w-7 h-7 rounded-md flex items-center justify-center transition-colors ${
-                  isCurrent ? 'text-(--accent) hover:bg-(--accent)/15' : 'text-(--text-secondary) hover:text-white hover:bg-white/10'}`}>
-                <ChevronDown className={`w-4 h-4 transition-transform ${menuOpen ? 'rotate-180' : ''}`} />
-              </button>
-              {menuOpen && (
-                <div className="mode-menu-in absolute z-30 left-0 right-0 top-full mt-1.5 rounded-lg bg-(--bg-secondary) border border-white/8 shadow-xl p-1">
-                  <button onClick={() => { setMenuOpen(false); onModeClick?.(other); }}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium text-(--text-secondary) hover:bg-(--bg-tertiary) hover:text-white transition-colors">
-                    <OtherIcon className="w-5 h-5" style={iconStyle} />
-                    <span className="flex-1 text-left">{otherLabel}</span>
-                    {other === 'write' && <span className="text-[11px] text-(--text-secondary)">type every answer</span>}
-                  </button>
-                </div>
-              )}
-            </div>
-          );
-        }
-        const isCurrent = id === activeMode;
-        return (
-          <button
-            key={id}
-            disabled={!active}
-            onClick={active ? () => onModeClick?.(id) : undefined}
-            title={active ? undefined : 'Coming soon'}
-            className={tileClass(isCurrent, active)}
-          >
-            <Icon className={iconClass} style={active ? iconStyle : undefined} />
-            {label}
-          </button>
-        );
-      })}
-    </div>
-  );
 }
 
 interface EndScreenProps {
@@ -334,6 +230,7 @@ export function QuizletStudy() {
   const editImageInputRef = useRef<HTMLInputElement>(null);
 
   const [searchParams, setSearchParams] = useSearchParams();
+  const ankiDeck = searchParams.get('anki');
   const [mode, setMode] = useState<StudyMode>(() => {
     const m = searchParams.get('mode');
     return MODES.some(x => x.id === m) || m === 'write' ? (m as StudyMode) : 'flashcards';
@@ -714,7 +611,7 @@ export function QuizletStudy() {
   const openMode = useCallback((m: StudyMode) => {
     setMode(m);
     // Keep the mode in the URL so reloads and Study-hub links land in the right place.
-    setSearchParams(m === 'flashcards' ? {} : { mode: m }, { replace: true });
+    setSearchParams({ ...(m === 'flashcards' ? {} : { mode: m }), ...(ankiDeck ? { anki: ankiDeck } : {}) }, { replace: true });
     setSessionDone(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [setSearchParams]);
@@ -723,7 +620,7 @@ export function QuizletStudy() {
   const setLearnVariant = useCallback((write: boolean) => {
     const m: StudyMode = write ? 'write' : 'learn';
     setMode(m);
-    setSearchParams({ mode: m }, { replace: true });
+    setSearchParams({ mode: m, ...(ankiDeck ? { anki: ankiDeck } : {}) }, { replace: true });
   }, [setSearchParams]);
 
   if (loading) {
@@ -830,7 +727,7 @@ export function QuizletStudy() {
 
   return (
     <div className="max-w-3xl mx-auto space-y-4 pb-8">
-      <button onClick={() => navigate('/')} className="flex items-center gap-2 text-(--text-secondary) hover-accent text-sm">
+      <button onClick={() => navigate(ankiDeck ? `/anki/${ankiDeck}/study` : '/')} className="flex items-center gap-2 text-(--text-secondary) hover-accent text-sm">
         <ArrowLeft className="w-4 h-4" /> Back to Decks
       </button>
 

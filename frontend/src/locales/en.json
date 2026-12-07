@@ -282,6 +282,10 @@
     "keepAudioAwake": {
       "title": "Keep Bluetooth headphones awake",
       "description": "While a deck is open, plays a sound too quiet to hear so Bluetooth headphones don't go idle and cut off the start of a card's audio. Uses a little more battery."
+    },
+    "quizletOnAnki": {
+      "title": "Quizlet modes on Anki decks",
+      "description": "Shows Flashcards, Learn, Test, Blocks, Blast and Match above every Anki deck in this profile. Practising there doesn't change Anki's schedule."
     }
   }
 }

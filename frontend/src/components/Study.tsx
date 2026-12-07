@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Undo2, Volume2, PartyPopper, Loader2, AlertTriangle } from 'lucide-react';
-import { decks, review, type ReviewCard, type ReviewState } from '../api';
+import { ankiStudy, decks, review, type ReviewCard, type ReviewState } from '../api';
 import { useSessionSaver } from '../hooks/useSessionSaver';
 import { StudyHub } from './StudyHub';
 import { CardFrame } from './study/CardFrame';
 import { mediaUrl } from './study/media';
 import { useKeepAudioAwake } from '../audioKeeper';
+import { ModeGrid, type StudyMode } from './quizlet/ModeGrid';
 
 /** Again / Hard / Good / Easy — same colors as the stats page. */
 const BUTTONS: Record<number, { label: string; color: string }> = {
@@ -168,11 +169,13 @@ function Reviewer({ deckId }: { deckId: number }) {
       <button onClick={undo} disabled={!reviewed || busy} title="Undo (Ctrl+Z)" className="icon-btn shrink-0 disabled:opacity-30"><Undo2 className="w-4 h-4" /></button>
     </div>
   );
+  const modeBar = <AnkiModeBar deckId={deckId} />;
 
   if (error) {
     return (
       <div className="max-w-2xl mx-auto space-y-4">
         {header}
+{modeBar}
         <div className="card text-center space-y-3 py-10 anim-pop">
           <AlertTriangle className="w-8 h-8 mx-auto text-(--warning)" />
           <p>{error}</p>
@@ -186,6 +189,7 @@ function Reviewer({ deckId }: { deckId: number }) {
     return (
       <div className="max-w-2xl mx-auto space-y-4">
         {header}
+{modeBar}
         <div className="card flex items-center justify-center py-24"><Loader2 className="w-6 h-6 animate-spin text-(--text-secondary)" /></div>
       </div>
     );
@@ -195,6 +199,7 @@ function Reviewer({ deckId }: { deckId: number }) {
     return (
       <div className="max-w-2xl mx-auto space-y-4">
         {header}
+{modeBar}
         <div className="card text-center space-y-4 py-14 anim-pop">
           <PartyPopper className="w-10 h-10 mx-auto text-(--accent)" />
           <div>
@@ -216,6 +221,7 @@ function Reviewer({ deckId }: { deckId: number }) {
   return (
     <div className="max-w-2xl mx-auto space-y-4 pb-28 sm:pb-6">
       {header}
+{modeBar}
 
       <div key={card.card_id} className="card !p-0 overflow-hidden relative anim-card transition-shadow duration-200"
         style={flash ? { boxShadow: `0 0 0 2px ${BUTTONS[flash].color}` } : undefined}>
@@ -260,4 +266,15 @@ function Reviewer({ deckId }: { deckId: number }) {
       )}
     </div>
   );
+}
+
+/** Quizlet's mode tiles above an Anki deck (per-profile setting). Practising there never answers Anki cards. */
+function AnkiModeBar({ deckId }: { deckId: number }) {
+  const navigate = useNavigate();
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => { ankiStudy.enabled().then(r => setEnabled(r.enabled)).catch(() => {}); }, []);
+  if (!enabled) return null;
+  const open = (mode: StudyMode) =>
+    ankiStudy.open(deckId).then(r => navigate(`/quizlet/${r.quizlet_deck_id}/study?mode=${mode}&anki=${deckId}`));
+  return <ModeGrid activeMode={null} onModeClick={open} />;
 }

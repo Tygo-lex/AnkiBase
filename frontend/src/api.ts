@@ -768,6 +768,15 @@ export interface QuizletCard {
 
 export type QuizletStateMode = 'match' | 'blast' | 'blocks';
 
+/** Quizlet modes on an Anki deck: an anchor set whose cards are read live from the deck. */
+export const ankiStudy = {
+  open: (ankiDeckId: number) =>
+    fetchAPI<{ quizlet_deck_id: number }>(`/anki-study/${ankiDeckId}`, { method: 'POST' }),
+  enabled: () => fetchAPI<{ enabled: boolean }>('/settings/quizlet-on-anki'),
+  setEnabled: (enabled: boolean) =>
+    fetchAPI<{ enabled: boolean }>('/settings/quizlet-on-anki', { method: 'PUT', body: JSON.stringify({ enabled }) }),
+};
+
 export const quizlet = {
   scrape: (url: string) =>
     fetchAPI<{ title: string; cards: { front: string; back: string; image?: string | null }[] }>('/quizlet/scrape', {
