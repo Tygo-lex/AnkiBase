@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { X, RefreshCw, Loader2, Copy, Check } from 'lucide-react';
+import { Trans, useTranslation } from 'react-i18next';
 import { update } from '../api';
 
 interface UpdateModalProps {
@@ -18,6 +19,7 @@ interface ProgressEvent {
 }
 
 export function UpdateModal({ isOpen, docker, onClose }: UpdateModalProps) {
+  const { t } = useTranslation();
   const [started, setStarted] = useState(false);
   const [progress, setProgress] = useState(0);
   const [logs, setLogs] = useState<string[]>([]);
@@ -79,7 +81,7 @@ export function UpdateModal({ isOpen, docker, onClose }: UpdateModalProps) {
       if (abort.signal.aborted || finished) return;
       // Cut off while restarting: that's the new version starting up.
       if (reached >= 90) reloadSoon(3000);
-      else setError(err instanceof Error ? err.message : 'The update stopped');
+      else setError(err instanceof Error ? err.message : t('update.stopped'));
     });
   };
 
@@ -91,7 +93,7 @@ export function UpdateModal({ isOpen, docker, onClose }: UpdateModalProps) {
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-2">
             <RefreshCw className="w-5 h-5 text-(--accent)" />
-            <h2 className="text-xl font-bold">Update AnkiBase</h2>
+            <h2 className="text-xl font-bold">{t('update.title')}</h2>
           </div>
           {(!started || !!error) && (
             <button onClick={onClose} className="icon-btn">
@@ -103,33 +105,30 @@ export function UpdateModal({ isOpen, docker, onClose }: UpdateModalProps) {
         {docker ? (
           <div className="space-y-4">
             <p className="text-(--text-secondary) text-sm">
-              A new version is available. This AnkiBase runs in Docker, so update it where its
-              docker-compose.yml is: your data stays in its <code>data</code> folder.
+              <Trans i18nKey="update.dockerHint" components={{ code: <code /> }} />
             </p>
             <div className="flex items-center gap-2 bg-(--bg-secondary) rounded-lg p-3">
               <code className="flex-1 min-w-0 text-xs font-mono break-all">{DOCKER_UPDATE}</code>
               <button
                 onClick={() => { navigator.clipboard.writeText(DOCKER_UPDATE); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
-                className="icon-btn shrink-0" title="Copy"
+                className="icon-btn shrink-0" title={t('update.copy')}
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
               </button>
             </div>
-            <button className="btn btn-secondary w-full" onClick={onClose}>Close</button>
+            <button className="btn btn-secondary w-full" onClick={onClose}>{t('common.close')}</button>
           </div>
         ) : !started ? (
           <div className="space-y-4">
             <p className="text-(--text-secondary) text-sm">
-              A new version is available. AnkiBase downloads and checks it, backs up your data,
-              installs it and restarts — and goes back to this version if the new one doesn't start.
-              Takes a couple of minutes.
+              {t('update.hint')}
             </p>
             <div className="flex gap-3">
               <button className="btn btn-primary flex-1" onClick={startUpdate}>
-                Update Now
+                {t('update.now')}
               </button>
               <button className="btn btn-secondary flex-1" onClick={onClose}>
-                Later
+                {t('update.later')}
               </button>
             </div>
           </div>
@@ -151,7 +150,7 @@ export function UpdateModal({ isOpen, docker, onClose }: UpdateModalProps) {
                   setTimeout(() => setCopied(false), 2000);
                 }}
                 className="absolute top-2 right-2 icon-btn z-10"
-                title="Copy logs"
+                title={t('update.copyLogs')}
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
               </button>
@@ -166,7 +165,7 @@ export function UpdateModal({ isOpen, docker, onClose }: UpdateModalProps) {
                 ))}
                 {!done && !error && (
                   <div className="flex items-center gap-1 text-(--accent)">
-                    <Loader2 className="w-3 h-3 animate-spin" /> running...
+                    <Loader2 className="w-3 h-3 animate-spin" /> {t('update.running')}
                   </div>
                 )}
               </div>
@@ -174,14 +173,14 @@ export function UpdateModal({ isOpen, docker, onClose }: UpdateModalProps) {
 
             {done && (
               <p className="text-sm text-center text-green-400">
-                Update complete — reloading in a moment...
+                {t('update.complete')}
               </p>
             )}
             {error && (
               <div className="space-y-1">
                 <p className="text-sm text-(--error)">{error}</p>
                 <p className="text-xs text-(--text-secondary)">
-                  If the update was partially applied, refreshing won't resume it — re-trigger the update from settings.
+                  {t('update.partial')}
                 </p>
               </div>
             )}

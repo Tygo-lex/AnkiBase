@@ -1348,6 +1348,32 @@
     "replay": "Replay audio (R)",
     "showAnswer": "Show answer",
     "space": "Space",
-    "legacy": "Anki’s reviewer isn’t available, so cards are picked by due date (daily limits aren’t applied)."
+    "legacy": "Anki’s reviewer isn’t available, so cards are picked by due date (daily limits aren’t applied).",
+    "playAudio": "Play audio",
+    "typeAnswer": "Type your answer",
+    "card": "Card"
+  },
+  "addCard": {
+    "deck": "deck",
+    "failed": "Could not add the card",
+    "title": "Add as a card",
+    "front": "Front",
+    "back": "Back",
+    "addTo": "Add to",
+    "loading": "Loading…",
+    "add": "Add card"
+  },
+  "update": {
+    "stopped": "The update stopped",
+    "title": "Update AnkiBase",
+    "dockerHint": "A new version is available. This AnkiBase runs in Docker, so update it where its\ndocker-compose.yml is: your data stays in its <code>data</code> folder.",
+    "copy": "Copy",
+    "hint": "A new version is available. AnkiBase downloads and checks it, backs up your data,\ninstalls it and restarts — and goes back to this version if the new one doesn't start.\nTakes a couple of minutes.",
+    "now": "Update Now",
+    "later": "Later",
+    "copyLogs": "Copy logs",
+    "running": "running...",
+    "complete": "Update complete — reloading in a moment...",
+    "partial": "If the update was partially applied, refreshing won't resume it — re-trigger the update from settings."
   }
 }

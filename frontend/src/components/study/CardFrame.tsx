@@ -1,4 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18n from 'i18next';
 import { mediaUrl } from './media';
 
 /**
@@ -50,9 +52,9 @@ function decodeHtml(s: string) {
 function buildDoc(html: string, css: string, token: string, frameId: string, side: 'q' | 'a'): string {
   const t = themeVars();
   const body = rewriteMedia(html, token)
-    .replace(/\[anki:play:([qa]):(\d+)\]/g, (_m, s, i) => `<button class="ab-play" data-play="${i}" data-side="${s}" aria-label="Play audio">▶</button>`)
+    .replace(/\[anki:play:([qa]):(\d+)\]/g, (_m, s, i) => `<button class="ab-play" data-play="${i}" data-side="${s}" aria-label="${esc(i18n.t('study.playAudio'))}">▶</button>`)
     .replace(/\[sound:[^\]]+\]/g, '')
-    .replace(/\[\[type:[^\]]+\]\]/g, '<input id="typeans" class="typeans" placeholder="Type your answer" autocomplete="off" spellcheck="false">');
+    .replace(/\[\[type:[^\]]+\]\]/g, `<input id="typeans" class="typeans" placeholder="${esc(i18n.t('study.typeAnswer'))}" autocomplete="off" spellcheck="false">`);
   const needsMath = /\\\(|\\\[|\$\$/.test(body);
   const base = `
     html,body{margin:0;padding:0;background:transparent}
@@ -100,6 +102,7 @@ function buildDoc(html: string, css: string, token: string, frameId: string, sid
 export function CardFrame({ html, css, token, side, events, minHeight = 220 }: {
   html: string; css: string; token: string; side: 'q' | 'a'; events: FrameEvents; minHeight?: number;
 }) {
+  const { t } = useTranslation();
   const frameId = useId();
   const ref = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(minHeight);
@@ -121,7 +124,7 @@ export function CardFrame({ html, css, token, side, events, minHeight = 220 }: {
   }, [frameId, minHeight]);
 
   return (
-    <iframe ref={ref} title="Card" srcDoc={doc} sandbox="allow-scripts allow-popups" allow="autoplay"
+    <iframe ref={ref} title={t('study.card')} srcDoc={doc} sandbox="allow-scripts allow-popups" allow="autoplay"
       className="w-full block border-0 transition-[height] duration-200 ease-out" style={{ height }} />
   );
 }
