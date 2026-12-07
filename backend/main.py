@@ -2163,6 +2163,31 @@ class ImageFetchRequest(BaseModel):
     url: str
 
 
+@app.post("/api/studygo/scrape")
+async def studygo_scrape(request: QuizletScrapeRequest, _: str = Depends(require("import"))):
+    """A StudyGo (WRTS) list from its link, in the same shape as a Quizlet scrape. Only lists
+    StudyGo shares publicly; the API is StudyGo's own and undocumented, so it may change."""
+    import httpx
+    m = re.search(r"(?:studygo\.com|wrts\.nl)/.*?/lists/(\d+)", request.url.strip())
+    if not m:
+        raise HTTPException(status_code=400, detail="Invalid StudyGo URL. Expected: https://studygo.com/nl/learn/lists/<id>/...")
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        resp = await client.get(f"https://api.wrts.nl/api/v3/public/lists/{m.group(1)}")
+    if resp.status_code in (401, 403, 404):
+        raise HTTPException(status_code=404, detail="This StudyGo list isn't shared publicly or doesn't exist.")
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"StudyGo answered {resp.status_code}")
+    data = resp.json()
+    book = (data.get("book") or {}).get("name")
+    title = f"{book} - {data.get('title')}" if book else data.get("title") or f"StudyGo {m.group(1)}"
+    cards = []
+    for w in data.get("words_with_performance") or []:
+        words = [s for s in (w.get("words") or []) if s and s.strip()]
+        if len(words) >= 2:
+            cards.append({"front": words[0], "back": " / ".join(words[1:]), "image": None})
+    return {"title": title, "cards": cards}
+
+
 @app.post("/api/quizlet/scrape")
 async def quizlet_scrape(request: QuizletScrapeRequest, _: str = Depends(require("import"))):
     import asyncio, re

@@ -794,6 +794,13 @@ export const maker = {
     fetchAPI<{ success: boolean }>(`/maker/notes/${noteId}`, { method: 'PUT', body: JSON.stringify({ fields, tags }) }),
 };
 
+export const studygo = {
+  scrape: (url: string) =>
+    fetchAPI<{ title: string; cards: { front: string; back: string; image?: string | null }[] }>('/studygo/scrape', {
+      method: 'POST', body: JSON.stringify({ url }),
+    }),
+};
+
 export const quizlet = {
   scrape: (url: string) =>
     fetchAPI<{ title: string; cards: { front: string; back: string; image?: string | null }[] }>('/quizlet/scrape', {

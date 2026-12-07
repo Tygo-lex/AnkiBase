@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Upload, ExternalLink, Loader2, CheckCircle, AlertCircle, FileArchive, X, Link, Layers, GalleryVerticalEnd } from 'lucide-react';
 import { Segmented } from './quizlet/ui';
-import { importDeck, quizlet } from '../api';
+import { importDeck, maker, quizlet, studygo } from '../api';
 import { hasServer, useAppStatus } from '../native';
 
 function AnkiUrlImport() {
@@ -109,7 +109,8 @@ function QuizletImport() {
     setPreview(null);
     setResult(null);
     try {
-      const data = await quizlet.scrape(url.trim());
+      const link = url.trim();
+      const data = /studygo\.com|wrts\.nl/.test(link) ? await studygo.scrape(link) : await quizlet.scrape(link);
       setPreview(data);
       setDeckName(data.title);
     } catch (e) {
@@ -147,8 +148,12 @@ function QuizletImport() {
     }
 
     try {
-      await quizlet.saveDecks(deckName.trim(), url.trim(), cards);
-      setResult({ success: true, message: `Saved "${deckName}" (${cards.length} cards) to Quizlet Decks` });
+      // Imports become a real Anki deck (Basic notes), so they sync to every device.
+      await maker.saveSimple(deckName.trim(), cards.map(c => ({
+        term: c.front, definition: c.back,
+        definition_image: c.image?.startsWith('data:') ? c.image : null,
+      })), [], false);
+      setResult({ success: true, message: `Saved "${deckName}" (${cards.length} cards) as an Anki deck` });
       setPreview(null);
       setUrl('');
     } catch (e) {
@@ -165,15 +170,15 @@ function QuizletImport() {
           <span className="text-white font-bold text-sm">Q</span>
         </div>
         <div>
-          <h3 className="font-semibold">Import from Quizlet</h3>
-          <p className="text-sm text-(--text-secondary)">Paste a Quizlet deck link to import cards directly</p>
+          <h3 className="font-semibold">Import from Quizlet or StudyGo</h3>
+          <p className="text-sm text-(--text-secondary)">Paste a Quizlet or StudyGo link; it becomes an Anki deck</p>
         </div>
       </div>
 
       <div className="flex gap-2">
         <input
           className="input flex-1 min-w-0"
-          placeholder="https://quizlet.com/123456/deck-name/"
+          placeholder="https://quizlet.com/123456/… or https://studygo.com/nl/learn/lists/…"
           value={url}
           onChange={e => setUrl(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && !scraping && handleScrape()}
