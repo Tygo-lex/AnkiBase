@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
+import i18n from 'i18next';
 import { Cloud, Download, Eye, EyeOff, LogOut, RefreshCw, Server, Upload } from 'lucide-react';
 import { ankiweb, sync, syncServer, type AnkiWebStatus, type MediaSyncStatus } from '../../api';
 import { SyncServerCard } from './SyncServerCard';
@@ -11,14 +12,14 @@ type Target = 'ankiweb' | 'own';
 
 /** `when`: Unix seconds (the app), milliseconds or an ISO date (the server's engine). */
 function ago(when: number | string | null | undefined): string {
-  if (!when) return 'never';
+  if (!when) return i18n.t('syncSection.never');
   const ms = typeof when === 'string' ? Date.parse(when) : when > 1e12 ? when : when * 1000;
-  if (!Number.isFinite(ms)) return 'unknown';
+  if (!Number.isFinite(ms)) return i18n.t('syncSection.unknown');
   const seconds = ms / 1000;
   const s = Math.max(0, Date.now() / 1000 - seconds);
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.round(s / 60)} min ago`;
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  if (s < 60) return i18n.t('syncSection.justNow');
+  if (s < 3600) return i18n.t('syncSection.minAgo', { count: Math.round(s / 60) });
+  if (s < 86400) return i18n.t('syncSection.hAgo', { count: Math.round(s / 3600) });
   return new Date(seconds * 1000).toLocaleDateString();
 }
 
@@ -49,9 +50,9 @@ export function SyncSection({ admin = false }: { admin?: boolean }) {
   useEffect(() => { syncServer.status().then(s => setOwnServer(s.running ? s.url : null)).catch(() => {}); }, []);
 
   const useServer = (url: string, name: string) => {
-    if (status?.configured) { setMessage(`Log out first, then log in to ${hostOf(url)} as ${name}.`); return; }
+    if (status?.configured) { setMessage(t('syncSection.logOutFirst', { host: hostOf(url), name })); return; }
     setTarget('own'); setEndpoint(url); setEmail(name); setPassword(''); setError('');
-    setMessage(`Enter ${name}’s password to sync this collection with your sync server.`);
+    setMessage(t('syncSection.enterPassword', { name }));
   };
   const request = useRef(0);
 
@@ -65,7 +66,7 @@ export function SyncSection({ admin = false }: { admin?: boolean }) {
       forgetSyncLogin(s.configured);
       if (s.endpoint) { setTarget('own'); setEndpoint(s.endpoint); }
     } catch (err) {
-      if (id === request.current) setLoadError(err instanceof Error ? err.message : 'Could not load the sync status');
+      if (id === request.current) setLoadError(err instanceof Error ? err.message : t('syncSection.loadFailed'));
     }
   };
 
@@ -97,13 +98,13 @@ export function SyncSection({ admin = false }: { admin?: boolean }) {
   const login = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(''); setMessage('');
-    if (target === 'own' && !endpoint.trim()) { setError('Enter your sync server’s address.'); return; }
+    if (target === 'own' && !endpoint.trim()) { setError(t('syncSection.enterAddress')); return; }
     setBusy('login');
     try {
       await ankiweb.login(email.trim(), password, target === 'own' ? endpoint.trim() : null);
       setPassword('');
       await load();
-      setMessage('Logged in. Sync to bring your collection over.');
+      setMessage(t('syncSection.loggedIn'));
     } catch (err) {
       setError(err instanceof Error ? err.message : t('ankiweb.loginFailed'));
     } finally { setBusy(''); }
@@ -124,10 +125,10 @@ export function SyncSection({ admin = false }: { admin?: boolean }) {
     setError(''); setMessage('');
     const result: SyncResult = await runSync({ quiet: true });
     if (result.kind === 'done') {
-      setMessage(result.outcome === 'fullDownload' ? 'Downloaded your collection.'
-        : result.outcome === 'fullUpload' ? 'Uploaded your collection.' : 'Everything is up to date.');
+      setMessage(result.outcome === 'fullDownload' ? t('syncSection.downloaded')
+        : result.outcome === 'fullUpload' ? t('syncSection.uploaded') : t('syncSection.upToDate'));
     } else if (result.kind === 'error') setError(result.message);
-    else if (result.kind === 'not-configured') setError('Log in first.');
+    else if (result.kind === 'not-configured') setError(t('syncSection.logInFirst'));
     await load();
   };
 
@@ -136,10 +137,10 @@ export function SyncSection({ admin = false }: { admin?: boolean }) {
     try {
       if (direction === 'upload') await sync.fullUpload(); else await sync.fullDownload();
       window.dispatchEvent(new CustomEvent('anki-sync-complete'));
-      setMessage(direction === 'upload' ? 'Uploaded: the server now has this collection.' : 'Downloaded: this collection now matches the server.');
+      setMessage(direction === 'upload' ? t('syncSection.uploadedFull') : t('syncSection.downloadedFull'));
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sync failed');
+      setError(err instanceof Error ? err.message : t('syncSection.syncFailed'));
     } finally { setBusy(''); }
   };
 
@@ -149,11 +150,11 @@ export function SyncSection({ admin = false }: { admin?: boolean }) {
     <>
       <section className="card space-y-4">
         <div>
-          <h3 className="font-semibold">Sync</h3>
+          <h3 className="font-semibold">{t('syncSection.title')}</h3>
           <p className="text-xs text-(--text-secondary) mt-0.5">
             {isNative
-              ? `Your collection lives on this ${device}. Syncing keeps it in step with Anki on your other devices.`
-              : 'Keeps this collection in step with Anki on your other devices.'}
+              ? t('syncSection.hintNative', { device })
+              : t('syncSection.hint')}
           </p>
         </div>
 
@@ -169,21 +170,21 @@ export function SyncSection({ admin = false }: { admin?: boolean }) {
               <div className="min-w-0 flex-1">
                 <p className="font-medium truncate">{status.email}</p>
                 <p className="text-xs text-(--text-secondary) truncate">
-                  {status.endpoint ? <>Your sync server · {where}</> : 'AnkiWeb'} · last sync {ago(status.last_sync)}
+                  {status.endpoint ? t('syncSection.yourServer', { where }) : 'AnkiWeb'} · {t('syncSection.lastSync', { ago: ago(status.last_sync) })}
                 </p>
                 {media && (media.active || media.error) && (
                   <p className={`text-xs mt-1 ${media.error ? 'text-(--error)' : 'text-(--text-secondary)'}`}>
-                    {media.error ? `Media: ${media.error}` : 'Syncing images and audio…'}
+                    {media.error ? t('syncSection.media', { error: media.error }) : t('syncSection.syncingMedia')}
                   </p>
                 )}
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
               <button onClick={syncNow} disabled={syncing || !!busy} className="btn btn-primary flex items-center gap-2">
-                <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} /> {syncing ? 'Syncing…' : 'Sync now'}
+                <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} /> {syncing ? t('syncSection.syncing') : t('syncSection.syncNow')}
               </button>
               <button onClick={logout} disabled={syncing || !!busy} className="btn btn-secondary flex items-center gap-2">
-                <LogOut className="w-4 h-4" /> {busy === 'logout' ? 'Logging out…' : 'Log out'}
+                <LogOut className="w-4 h-4" /> {busy === 'logout' ? t('syncSection.loggingOut') : t('common.logout')}
               </button>
             </div>
           </div>
@@ -193,44 +194,43 @@ export function SyncSection({ admin = false }: { admin?: boolean }) {
           <form onSubmit={login} className="space-y-3 max-w-md">
             <Segmented size="md" value={target} onChange={v => { setTarget(v); setError(''); }}
               options={[{ value: 'ankiweb', label: 'AnkiWeb', icon: <Cloud className="w-4 h-4" /> },
-                        { value: 'own', label: 'Own sync server', icon: <Server className="w-4 h-4" /> }]} />
+                        { value: 'own', label: t('syncSection.ownServer'), icon: <Server className="w-4 h-4" /> }]} />
             {target === 'own' && ownServer && endpoint !== ownServer && (
               <button type="button" onClick={() => setEndpoint(ownServer)}
                 className="w-full text-left rounded-xl border border-(--accent)/40 bg-(--accent)/10 px-3 py-2.5 text-sm">
-                Use this AnkiBase’s sync server <span className="text-(--text-secondary)">· {hostOf(ownServer)}</span>
+                {t('syncSection.useThisServer')} <span className="text-(--text-secondary)">· {hostOf(ownServer)}</span>
               </button>
             )}
             {target === 'own' && (
               <div className="space-y-1.5">
                 <input value={endpoint} onChange={e => setEndpoint(e.target.value)} className="input w-full"
                   placeholder="https://sync.example.com/" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false}
-                  aria-label="Sync server address" />
+                  aria-label={t('syncSection.serverAddress')} />
                 <p className="text-xs text-(--text-secondary) leading-relaxed">
-                  Anki’s own sync server (<code>python -m anki.syncserver</code> or <code>anki-sync-server</code>) —
-                  the same address you’d enter in Anki’s Preferences → Syncing.
+                  <Trans i18nKey="syncSection.ownServerHint" components={{ code: <code /> }} />
                 </p>
               </div>
             )}
             <input type="text" value={email} onChange={e => setEmail(e.target.value)} className="input w-full" required
-              placeholder={target === 'own' ? 'Username' : t('ankiweb.emailPlaceholder')} autoComplete="username"
-              autoCapitalize="off" autoCorrect="off" spellCheck={false} aria-label="Username" />
+              placeholder={target === 'own' ? t('login.username') : t('ankiweb.emailPlaceholder')} autoComplete="username"
+              autoCapitalize="off" autoCorrect="off" spellCheck={false} aria-label={t('login.username')} />
             <div className="relative">
               <input type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)}
                 className="input w-full pr-10 password-input" required placeholder={t('ankiweb.password')} autoComplete="current-password"
                 aria-label={t('ankiweb.password')} />
               {password && (
-                <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label="Show password"
+                <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={t('syncSection.showPassword')}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-(--text-secondary) hover:text-white">
                   {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
               )}
             </div>
             <button type="submit" disabled={busy === 'login'} className="btn btn-primary w-full sm:w-auto">
-              {busy === 'login' ? t('ankiweb.loggingIn') : 'Log in'}
+              {busy === 'login' ? t('ankiweb.loggingIn') : t('login.loginButton')}
             </button>
             {target === 'ankiweb' && (
               <p className="text-xs text-(--text-secondary)">
-                No account? <a href="https://ankiweb.net/account/signup" target="_blank" rel="noreferrer" className="text-(--accent)">Sign up at AnkiWeb</a> ·{' '}
+                {t('syncSection.noAccount')} <a href="https://ankiweb.net/account/signup" target="_blank" rel="noreferrer" className="text-(--accent)">{t('syncSection.signUp')}</a> ·{' '}
                 <a href="https://ankiweb.net/account/reset-password" target="_blank" rel="noreferrer" className="text-(--accent)">{t('ankiweb.forgotPassword')}</a>
               </p>
             )}
@@ -247,8 +247,8 @@ export function SyncSection({ admin = false }: { admin?: boolean }) {
         <section className="card">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <h3 className="font-semibold">Sync automatically</h3>
-              <p className="text-xs text-(--text-secondary) mt-0.5">When the app opens and when you leave it, like Anki on phones.</p>
+              <h3 className="font-semibold">{t('syncSection.auto')}</h3>
+              <p className="text-xs text-(--text-secondary) mt-0.5">{t('syncSection.autoHint')}</p>
             </div>
             <Toggle on={auto} onChange={v => { setAuto(v); setAutoSync(v); }} />
           </div>
@@ -258,30 +258,30 @@ export function SyncSection({ admin = false }: { admin?: boolean }) {
       {status?.configured && (
         <section className="card space-y-3">
           <div>
-            <h3 className="font-semibold">One-way sync</h3>
+            <h3 className="font-semibold">{t('syncSection.oneWay')}</h3>
             <p className="text-xs text-(--text-secondary) mt-0.5">
-              When this collection and the server’s can’t be merged, pick the one to keep. The other is replaced.
+              {t('syncSection.oneWayHint')}
             </p>
           </div>
           {confirm ? (
             <div className="rounded-xl border border-orange-400/40 bg-orange-400/10 p-4 space-y-3 anim-rise">
               <p className="text-sm">
                 {confirm === 'upload'
-                  ? <>Replace the collection on {where} with this one? Changes made on other devices since their last sync are lost.</>
-                  : <>Replace this collection with the one on {where}? Reviews and edits here that weren’t synced are lost.</>}
+                  ? t('syncSection.confirmUpload', { where })
+                  : t('syncSection.confirmDownload', { where })}
               </p>
               <div className="flex gap-2">
-                <button onClick={() => fullSync(confirm)} className="btn btn-warning">{confirm === 'upload' ? 'Upload' : 'Download'}</button>
-                <button onClick={() => setConfirm('')} className="btn btn-secondary">Cancel</button>
+                <button onClick={() => fullSync(confirm)} className="btn btn-warning">{confirm === 'upload' ? t('syncSection.upload') : t('syncSection.download')}</button>
+                <button onClick={() => setConfirm('')} className="btn btn-secondary">{t('common.cancel')}</button>
               </div>
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
               <button onClick={() => setConfirm('upload')} disabled={!!busy || syncing} className="btn btn-secondary flex items-center gap-2">
-                <Upload className="w-4 h-4" /> {busy === 'upload' ? 'Uploading…' : `Upload to ${where}`}
+                <Upload className="w-4 h-4" /> {busy === 'upload' ? t('syncSection.uploading') : t('syncSection.uploadTo', { where })}
               </button>
               <button onClick={() => setConfirm('download')} disabled={!!busy || syncing} className="btn btn-secondary flex items-center gap-2">
-                <Download className="w-4 h-4" /> {busy === 'download' ? 'Downloading…' : `Download from ${where}`}
+                <Download className="w-4 h-4" /> {busy === 'download' ? t('syncSection.downloading') : t('syncSection.downloadFrom', { where })}
               </button>
             </div>
           )}

@@ -13,7 +13,7 @@ import { StudyingSection } from '../components/settings/StudyingSection';
 import { canRemind, device, hasServer, isNative, useAppStatus } from '../native';
 import { LANGUAGES } from '../i18n';
 import { Logo } from '../components/Logo';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import {
   ACCENT_PRESETS, saveAccentColor, applyBaseColors,
   BASE_COLORS_DEFAULT, saveBaseColors, type BaseColors,
@@ -23,6 +23,7 @@ type ThemeMode = 'personal' | 'server';
 
 interface BaseColorField {
   key: keyof BaseColors;
+  /** Translation key. */
   label: string;
 }
 
@@ -55,14 +56,14 @@ function saveCustomThemes(themes: ThemeEntry[]) {
 }
 
 const BG_FIELDS: BaseColorField[] = [
-  { key: 'bg_primary',   label: 'Background' },
-  { key: 'bg_secondary', label: 'Card / Panel' },
-  { key: 'bg_tertiary',  label: 'Input / Border' },
+  { key: 'bg_primary',   label: 'settings.colors.background' },
+  { key: 'bg_secondary', label: 'settings.colors.cardPanel' },
+  { key: 'bg_tertiary',  label: 'settings.colors.inputBorder' },
 ];
 
 const TEXT_FIELDS: BaseColorField[] = [
-  { key: 'text_primary',   label: 'Primary text' },
-  { key: 'text_secondary', label: 'Secondary text' },
+  { key: 'text_primary',   label: 'settings.colors.primaryText' },
+  { key: 'text_secondary', label: 'settings.colors.secondaryText' },
 ];
 
 const BUILTIN_THEMES: ThemeEntry[] = [
@@ -211,6 +212,7 @@ function SectionNav({ sections, active, onChange }: { sections: { id: SettingsTa
 
 /** AI writer + API keys (same panel as the Story tab). */
 function AiSection() {
+  const { t } = useTranslation();
   const [providers, setProviders] = useState<Record<string, ProviderInfo>>({});
   const [configured, setConfigured] = useState<Record<string, boolean>>({});
   const [choice, setChoice] = useState<AiChoice>(() => { try { return JSON.parse(localStorage.getItem('story-ai') || '{}'); } catch { return { provider: '', model: '' }; } });
@@ -222,21 +224,21 @@ function AiSection() {
   return (
     <section className="card space-y-4">
       <div>
-        <h3 className="font-semibold">AI</h3>
-        <p className="text-xs text-(--text-secondary) mt-0.5">Used for stories, reading lookups and explanations.</p>
+        <h3 className="font-semibold">{t('settings.ai.title')}</h3>
+        <p className="text-xs text-(--text-secondary) mt-0.5">{t('settings.ai.hint')}</p>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         {Object.entries(providers).map(([id, info]) => (
           <div key={id} className="rounded-xl bg-(--bg-tertiary)/60 px-3 py-2.5 flex items-center justify-between gap-2">
             <span className="text-sm font-medium">{info.name}</span>
-            <span className={`text-[11px] px-2 py-0.5 rounded-full ${configured[id] ? 'bg-green-500/15 text-green-400' : 'bg-white/5 text-(--text-secondary)'}`}>{configured[id] ? 'Connected' : 'Not set'}</span>
+            <span className={`text-[11px] px-2 py-0.5 rounded-full ${configured[id] ? 'bg-green-500/15 text-green-400' : 'bg-white/5 text-(--text-secondary)'}`}>{configured[id] ? t('settings.ai.connected') : t('settings.ai.notSet')}</span>
           </div>
         ))}
       </div>
       <p className="text-sm text-(--text-secondary)">
-        {ready.length ? <>Writing with <span className="text-white">{providers[choice.provider]?.name ?? ready[0][1].name}</span>{choice.model ? ` · ${choice.model}` : ''}.</> : 'No AI key yet — add one to write stories.'}
+        {ready.length ? <Trans i18nKey="settings.ai.writingWith" values={{ name: providers[choice.provider]?.name ?? ready[0][1].name, model: choice.model ? ` · ${choice.model}` : '' }} components={{ b: <span className="text-white" /> }} /> : t('settings.ai.noKey')}
       </p>
-      <button onClick={() => setOpen(true)} className="btn btn-primary">Manage AI & keys</button>
+      <button onClick={() => setOpen(true)} className="btn btn-primary">{t('settings.ai.manage')}</button>
       {open && <AiPanel providers={providers} configured={configured} choice={choice} onChoice={pick} onKeysChanged={load} onClose={() => setOpen(false)} />}
     </section>
   );
@@ -487,7 +489,7 @@ export function Settings() {
       setSuccess(t('settings.passwordChanged'));
       setCurrentPassword(''); setNewPassword(''); setConfirmPassword('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to change password');
+      setError(err instanceof Error ? err.message : t('settings.failedPassword'));
     } finally { setLoading(false); }
   };
 
@@ -518,7 +520,7 @@ export function Settings() {
           <button
             onClick={() => setDeleteThemeModal({ index: customIndex, name: th.name })}
             className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-(--bg-tertiary) border border-(--bg-tertiary) text-(--text-secondary) hover:bg-red-500/20 hover:text-red-400 hover:border-red-500/40 transition-all items-center justify-center hidden group-hover/card:flex"
-            title="Delete theme"
+            title={t('settings.theme.delete')}
           >
             <Trash2 className="w-3 h-3" />
           </button>
@@ -557,8 +559,8 @@ export function Settings() {
       <div>
         <h2 className="text-xl font-bold">{t('settings.title')}</h2>
         <p className="text-sm text-(--text-secondary) mt-0.5">
-          {isNative && app && !app.server ? `AnkiBase on this ${device}`
-            : currentUser ? <>Signed in as <span className="text-(--text-primary)">{currentUser.username}</span>{currentUser.is_admin ? ' · admin' : ''}</> : ' '}
+          {isNative && app && !app.server ? t('settings.onDevice', { device })
+            : currentUser ? <Trans i18nKey="settings.signedInAs" values={{ name: currentUser.username, admin: currentUser.is_admin ? t('settings.adminSuffix') : '' }} components={{ b: <span className="text-(--text-primary)" /> }} /> : ' '}
         </p>
       </div>
 
@@ -581,15 +583,15 @@ export function Settings() {
             <section className="card space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h3 className="font-semibold">Theme</h3>
-                  <p className="text-xs text-(--text-secondary) mt-0.5">{isServer ? 'Editing the default everyone sees until they pick their own.' : 'Only changes how AnkiBase looks for you.'}</p>
+                  <h3 className="font-semibold">{t('settings.theme.title')}</h3>
+                  <p className="text-xs text-(--text-secondary) mt-0.5">{isServer ? t('settings.theme.editingServer') : t('settings.theme.onlyYou')}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   {canEditServer && (
-                    <Segmented value={mode} onChange={v => setMode(v)} options={[{ value: 'personal', label: 'Mine' }, { value: 'server', label: 'Server default' }]} />
+                    <Segmented value={mode} onChange={v => setMode(v)} options={[{ value: 'personal', label: t('settings.theme.mine') }, { value: 'server', label: t('settings.theme.serverDefault') }]} />
                   )}
-                  <button onClick={handleExport} title="Export theme" className="w-8 h-8 rounded-lg bg-(--bg-tertiary) flex items-center justify-center text-(--text-secondary) hover:text-white"><Download className="w-4 h-4" /></button>
-                  <button onClick={() => fileInputRef.current?.click()} title="Import theme" className="w-8 h-8 rounded-lg bg-(--bg-tertiary) flex items-center justify-center text-(--text-secondary) hover:text-white"><Upload className="w-4 h-4" /></button>
+                  <button onClick={handleExport} title={t('settings.theme.export')} className="w-8 h-8 rounded-lg bg-(--bg-tertiary) flex items-center justify-center text-(--text-secondary) hover:text-white"><Download className="w-4 h-4" /></button>
+                  <button onClick={() => fileInputRef.current?.click()} title={t('settings.theme.import')} className="w-8 h-8 rounded-lg bg-(--bg-tertiary) flex items-center justify-center text-(--text-secondary) hover:text-white"><Upload className="w-4 h-4" /></button>
                   <input ref={fileInputRef} type="file" accept=".json" className="hidden" onChange={handleImportFile} />
                 </div>
               </div>
@@ -602,12 +604,12 @@ export function Settings() {
             <section className="card space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="font-semibold">Accent color</h3>
-                  <p className="text-xs text-(--text-secondary) mt-0.5">Buttons, highlights and charts.</p>
+                  <h3 className="font-semibold">{t('settings.accent.title')}</h3>
+                  <p className="text-xs text-(--text-secondary) mt-0.5">{t('settings.accent.hint')}</p>
                 </div>
                 {!isServer && currentUser?.has_personal_accent && (
                   <button onClick={handleResetAccent} disabled={accentSaving} className="flex items-center gap-1.5 text-xs text-(--text-secondary) hover-accent transition-colors">
-                    <RotateCcw className="w-3 h-3" /> Reset
+                    <RotateCcw className="w-3 h-3" /> {t('settings.accent.reset')}
                   </button>
                 )}
               </div>
@@ -616,7 +618,7 @@ export function Settings() {
                   <button key={p.name} onClick={() => onPickAccentPreset(p.accent, p.hover)} className="flex flex-col items-center gap-1.5 group w-12" disabled={accentSaving}>
                     <span className={`color-swatch w-8 h-8 rounded-full transition-all${activeAccent === p.accent ? ' color-swatch-active' : ''}`}
                       style={{ background: p.accent, '--swatch-color': p.accent } as React.CSSProperties} />
-                    <span className="text-[11px] text-(--text-secondary) group-hover:text-(--text-primary) transition-colors leading-none">{p.name}</span>
+                    <span className="text-[11px] text-(--text-secondary) group-hover:text-(--text-primary) transition-colors leading-none">{t(`settings.accent.names.${p.name}`, p.name)}</span>
                   </button>
                 ))}
                 <label className="flex flex-col items-center gap-1.5 w-12 cursor-pointer">
@@ -625,7 +627,7 @@ export function Settings() {
                     <input type="color" value={activeAccent} onChange={e => onPickAccentPreset(e.target.value)} disabled={accentSaving}
                       className="absolute inset-0 opacity-0 cursor-pointer w-full h-full rounded-full" />
                   </span>
-                  <span className="text-[11px] text-(--text-secondary) leading-none">{isCustomAccent ? activeAccent : 'Custom'}</span>
+                  <span className="text-[11px] text-(--text-secondary) leading-none">{isCustomAccent ? activeAccent : t('settings.accent.custom')}</span>
                 </label>
               </div>
             </section>
@@ -633,21 +635,21 @@ export function Settings() {
             <section className="card space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="font-semibold">Colors</h3>
-                  <p className="text-xs text-(--text-secondary) mt-0.5">Fine-tune the backgrounds and text. Changes apply instantly.</p>
+                  <h3 className="font-semibold">{t('settings.colors.title')}</h3>
+                  <p className="text-xs text-(--text-secondary) mt-0.5">{t('settings.colors.hint')}</p>
                 </div>
                 {!isServer && currentUser?.has_personal_base_colors && (
                   <button onClick={handleResetBase} disabled={baseColorsSaving} className="flex items-center gap-1.5 text-xs text-(--text-secondary) hover-accent transition-colors">
-                    <RotateCcw className="w-3 h-3" /> Reset
+                    <RotateCcw className="w-3 h-3" /> {t('settings.accent.reset')}
                   </button>
                 )}
               </div>
               <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_14rem] gap-5 items-start">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
-                  <p className="sm:col-span-2 text-[11px] font-semibold uppercase tracking-wider text-(--text-secondary) px-2 pt-1">Backgrounds</p>
-                  {BG_FIELDS.map(({ key, label }) => colorRow(key, label))}
-                  <p className="sm:col-span-2 text-[11px] font-semibold uppercase tracking-wider text-(--text-secondary) px-2 pt-3">Text</p>
-                  {TEXT_FIELDS.map(({ key, label }) => colorRow(key, label))}
+                  <p className="sm:col-span-2 text-[11px] font-semibold uppercase tracking-wider text-(--text-secondary) px-2 pt-1">{t('settings.colors.backgrounds')}</p>
+                  {BG_FIELDS.map(({ key, label }) => colorRow(key, t(label)))}
+                  <p className="sm:col-span-2 text-[11px] font-semibold uppercase tracking-wider text-(--text-secondary) px-2 pt-3">{t('settings.colors.text')}</p>
+                  {TEXT_FIELDS.map(({ key, label }) => colorRow(key, t(label)))}
                 </div>
                 {/* Live preview */}
                 <div className="rounded-xl overflow-hidden border border-white/10 text-left" style={{ background: activeBase.bg_primary }}>
@@ -658,13 +660,13 @@ export function Settings() {
                   <div className="p-3 space-y-2">
                     <div className="rounded-lg p-3 space-y-1.5" style={{ background: activeBase.bg_secondary }}>
                       <p className="text-sm font-semibold" style={{ color: activeBase.text_primary }}>le chat</p>
-                      <p className="text-xs" style={{ color: activeBase.text_secondary }}>the cat · noun, masculine</p>
+                      <p className="text-xs" style={{ color: activeBase.text_secondary }}>{t('settings.preview.translation')}</p>
                       <div className="flex gap-1.5 pt-1">
-                        <span className="h-6 px-2.5 rounded-md text-[11px] font-medium flex items-center text-white" style={{ background: activeAccent }}>Good</span>
-                        <span className="h-6 px-2.5 rounded-md text-[11px] flex items-center" style={{ background: activeBase.bg_tertiary, color: activeBase.text_secondary }}>Again</span>
+                        <span className="h-6 px-2.5 rounded-md text-[11px] font-medium flex items-center text-white" style={{ background: activeAccent }}>{t('settings.preview.good')}</span>
+                        <span className="h-6 px-2.5 rounded-md text-[11px] flex items-center" style={{ background: activeBase.bg_tertiary, color: activeBase.text_secondary }}>{t('settings.preview.again')}</span>
                       </div>
                     </div>
-                    <p className="text-[10px] text-center" style={{ color: activeBase.text_secondary }}>Preview</p>
+                    <p className="text-[10px] text-center" style={{ color: activeBase.text_secondary }}>{t('settings.preview.label')}</p>
                   </div>
                 </div>
               </div>
@@ -741,20 +743,20 @@ export function Settings() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="card max-w-md w-full mx-4">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="text-lg font-semibold">Delete Theme</h3>
+              <h3 className="text-lg font-semibold">{t('settings.theme.deleteTitle')}</h3>
               <button onClick={() => setDeleteThemeModal(null)} className="icon-btn">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <p className="text-(--text-secondary) mb-4">
-              Delete "<span className="text-(--text-primary) font-medium">{deleteThemeModal.name}</span>"? This can't be undone.
+              <Trans i18nKey="settings.theme.deleteBody" values={{ name: deleteThemeModal.name }} components={{ b: <span className="text-(--text-primary) font-medium" /> }} />
             </p>
             <div className="flex gap-2 justify-end">
               <button onClick={() => setDeleteThemeModal(null)} className="btn btn-secondary">
-                Cancel
+                {t('common.cancel')}
               </button>
               <button onClick={handleConfirmDeleteTheme} className="btn btn-error">
-                Delete
+                {t('common.delete')}
               </button>
             </div>
           </div>
@@ -766,7 +768,7 @@ export function Settings() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
           <div className="card max-w-sm w-full space-y-5">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-semibold">Import Theme</h3>
+              <h3 className="text-lg font-semibold">{t('settings.theme.importTitle')}</h3>
               <button onClick={() => setImportPreview(null)} className="icon-btn">
                 <X className="w-4 h-4" />
               </button>
@@ -787,10 +789,10 @@ export function Settings() {
               </div>
               <div className="space-y-1 text-xs font-mono text-(--text-secondary)">
                 {([
-                  ['Accent', importPreview.accent],
-                  ['BG', importPreview.base.bg_primary],
-                  ['Card', importPreview.base.bg_secondary],
-                  ['Border', importPreview.base.bg_tertiary],
+                  [t('settings.theme.accent'), importPreview.accent],
+                  [t('settings.theme.bg'), importPreview.base.bg_primary],
+                  [t('settings.theme.card'), importPreview.base.bg_secondary],
+                  [t('settings.theme.border'), importPreview.base.bg_tertiary],
                 ] as [string, string][]).map(([label, val]) => (
                   <div key={label} className="flex items-center gap-2">
                     <div className="w-3 h-3 rounded-full shrink-0" style={{ background: val }} />
@@ -801,13 +803,13 @@ export function Settings() {
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Theme name</label>
+              <label className="block text-sm font-medium mb-1">{t('settings.theme.name')}</label>
               <input type="text" value={importName} onChange={e => setImportName(e.target.value)}
                 className="input w-full" placeholder="My Theme" />
             </div>
             <div className="flex gap-3">
-              <button onClick={handleApplyImport} className="btn btn-primary flex-1">Apply & Save</button>
-              <button onClick={() => setImportPreview(null)} className="btn btn-secondary flex-1">Cancel</button>
+              <button onClick={handleApplyImport} className="btn btn-primary flex-1">{t('settings.theme.applySave')}</button>
+              <button onClick={() => setImportPreview(null)} className="btn btn-secondary flex-1">{t('common.cancel')}</button>
             </div>
           </div>
         </div>

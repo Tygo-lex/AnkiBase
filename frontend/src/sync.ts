@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ankiweb, sync } from './api';
 import { isNative } from './native';
+import i18n from 'i18next';
 
 export type SyncState = 'idle' | 'syncing';
 export type SyncResult =
@@ -32,7 +33,7 @@ export function runSync(options: { quiet?: boolean } = {}): Promise<SyncResult> 
       window.dispatchEvent(new CustomEvent('anki-sync-complete'));
       return { kind: 'done', outcome: result.outcome };
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Sync failed';
+      const message = err instanceof Error ? err.message : i18n.t('syncSection.syncFailed');
       if (message.includes('Full sync required')) {
         const rec = (message.split(':')[1] as 'choose' | 'download' | 'upload' | undefined) ?? 'choose';
         return { kind: 'conflict', recommendation: rec };
