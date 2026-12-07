@@ -54,7 +54,13 @@
     "renameQuizlet": "Rename Quizlet Deck",
     "deckName": "Deck name",
     "deleteQuizlet": "Delete Quizlet Deck",
-    "deleteQuizletBody": "Delete \"<b>{{title}}</b>\"? This will remove all {{count}} cards."
+    "deleteQuizletBody": "Delete \"<b>{{title}}</b>\"? This will remove all {{count}} cards.",
+    "migrateQuizlet_one": "You still have {{count}} Quizlet set. Convert it to an Anki deck so it syncs and works like every other deck.",
+    "migrateQuizlet_other": "You still have {{count}} Quizlet sets. Convert them to Anki decks so they sync and work like every other deck.",
+    "migrateQuizletButton": "Convert all to Anki",
+    "migrateQuizletConfirm_one": "Convert {{count}} Quizlet set to an Anki deck? The set is deleted once its deck is in Anki. Learn progress and stars aren't carried over.",
+    "migrateQuizletConfirm_other": "Convert {{count}} Quizlet sets to Anki decks? Each set is deleted once its deck is in Anki. Learn progress and stars aren't carried over.",
+    "migrateQuizletPartial": "Converted {{done}}. These failed and were kept: {{failed}}"
   },
   "heatmap": {
     "accent": "accent",
@@ -133,12 +139,16 @@
     "savedAs": "Saved \"{{name}}\" ({{count}} cards) as an Anki deck",
     "browseQuizlet": "Browse Quizlet",
     "browseQuizletHint": "Search Quizlet for decks on any topic, then paste the deck link above to import.",
-    "searchQuizlet": "Search Quizlet Decks",
+    "searchQuizlet": "Search Quizlet sets…",
     "howTo": "How to Import",
     "qStep1": "Search for a deck on Quizlet using the link above",
     "qStep2": "Open the deck page and copy its URL",
     "qStep3": "Paste it in the import field above and click Preview",
-    "qStep4": "Review the cards, then click Save to import them"
+    "qStep4": "Review the cards, then click Save to import them",
+    "search": "Search",
+    "noResults": "No sets found.",
+    "termCount_one": "{{count}} term",
+    "termCount_other": "{{count}} terms"
   },
   "login": {
     "loggingIn": "Logging in…",

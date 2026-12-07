@@ -2163,6 +2163,51 @@ class ImageFetchRequest(BaseModel):
     url: str
 
 
+def _search_quizlet_sync(query: str) -> list[dict]:
+    """Quizlet's set search, read from its search page in the same hidden browser the import uses.
+    Quizlet has no public API; this follows set links on the page, so a redesign may need new selectors."""
+    import time, urllib.parse
+    from invisible_playwright import InvisiblePlaywright
+    from invisible_playwright import download as ip_download
+    from xvfbwrapper import Xvfb
+    ip_download.ensure_binary()
+
+    EXTRACT_JS = r"""() => {
+        const seen = new Map();
+        for (const a of document.querySelectorAll('a[href]')) {
+            const m = a.href.match(/quizlet\.com\/(?:[a-z-]+\/)?(\d{5,})\/[^?#]*flash-cards/);
+            if (!m || seen.has(m[1])) continue;
+            let box = a, terms = null;
+            for (let i = 0; i < 6 && box; i++, box = box.parentElement) {
+                const t = (box.innerText || '').match(/(\d+)\s+(terms|termen|Begriffe|termes|términos)/i);
+                if (t) { terms = Number(t[1]); break; }
+            }
+            const title = (a.innerText || a.getAttribute('aria-label') || '').split('\n')[0].trim();
+            if (title) seen.set(m[1], { id: m[1], title, terms, url: 'https://quizlet.com/' + a.href.split('quizlet.com/')[1].replace(/^[a-z-]+\//, '').split(/[?#]/)[0] });
+        }
+        return [...seen.values()];
+    }"""
+
+    with Xvfb():
+        with InvisiblePlaywright(headless=False) as browser:
+            page = browser.new_page()
+            page.goto("https://quizlet.com/search?" + urllib.parse.urlencode({"query": query, "type": "sets"}), timeout=45000)
+            time.sleep(5)
+            return page.evaluate(EXTRACT_JS)[:30]
+
+
+@app.get("/api/quizlet/search")
+async def quizlet_search(q: str, _: str = Depends(require("import"))):
+    import asyncio
+    q = q.strip()[:100]
+    if not q:
+        return {"results": []}
+    try:
+        return {"results": await asyncio.get_event_loop().run_in_executor(None, _search_quizlet_sync, q)}
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Quizlet search failed: {e}")
+
+
 @app.post("/api/studygo/scrape")
 async def studygo_scrape(request: QuizletScrapeRequest, _: str = Depends(require("import"))):
     """A StudyGo (WRTS) list from its link, in the same shape as a Quizlet scrape. Only lists

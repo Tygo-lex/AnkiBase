@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Upload, ExternalLink, Loader2, CheckCircle, AlertCircle, FileArchive, X, Link, Layers, GalleryVerticalEnd } from 'lucide-react';
+import { Upload, ExternalLink, Loader2, CheckCircle, AlertCircle, FileArchive, X, Link, Layers, GalleryVerticalEnd, Search } from 'lucide-react';
 import { Segmented } from './quizlet/ui';
-import { importDeck, maker, quizlet, studygo } from '../api';
+import { importDeck, maker, quizlet, studygo, type QuizletSearchResult } from '../api';
 import { hasServer, useAppStatus } from '../native';
 
 function AnkiUrlImport() {
@@ -104,14 +104,32 @@ function QuizletImport() {
   const [result, setResult] = useState<{ success: boolean; message: string } | null>(null);
   const [error, setError] = useState('');
 
-  const handleScrape = async () => {
-    if (!url.trim()) return;
+  const [query, setQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [results, setResults] = useState<QuizletSearchResult[] | null>(null);
+
+  const handleSearch = async () => {
+    if (!query.trim()) return;
+    setSearching(true);
+    setError('');
+    try {
+      setResults((await quizlet.search(query.trim())).results);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const handleScrape = async (picked?: string) => {
+    if (picked) { setUrl(picked); setResults(null); }
+    const link = (picked ?? url).trim();
+    if (!link) return;
     setScraping(true);
     setError('');
     setPreview(null);
     setResult(null);
     try {
-      const link = url.trim();
       const data = /studygo\.com|wrts\.nl/.test(link) ? await studygo.scrape(link) : await quizlet.scrape(link);
       setPreview(data);
       setDeckName(data.title);
@@ -177,6 +195,27 @@ function QuizletImport() {
         </div>
       </div>
 
+      <div className="space-y-2">
+        <div className="flex gap-2">
+          <input className="input flex-1 min-w-0" placeholder={t('import.searchQuizlet')} value={query}
+            onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === 'Enter' && !searching && handleSearch()} />
+          <button className="btn btn-secondary flex items-center gap-2 shrink-0" onClick={handleSearch} disabled={searching || !query.trim()}>
+            {searching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />} {t('import.search')}
+          </button>
+        </div>
+        {results && (results.length === 0
+          ? <p className="text-sm text-(--text-secondary)">{t('import.noResults')}</p>
+          : <div className="max-h-72 overflow-y-auto rounded-lg border border-white/8 divide-y divide-white/5">
+              {results.map(r => (
+                <button key={r.id} onClick={() => handleScrape(r.url)} disabled={scraping}
+                  className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-(--bg-tertiary) transition-colors">
+                  <span className="truncate">{r.title}</span>
+                  {r.terms != null && <span className="shrink-0 text-xs text-(--text-secondary)">{t('import.termCount', { count: r.terms })}</span>}
+                </button>
+              ))}
+            </div>)}
+      </div>
+
       <div className="flex gap-2">
         <input
           className="input flex-1 min-w-0"
@@ -188,7 +227,7 @@ function QuizletImport() {
         />
         <button
           className="btn btn-primary flex items-center gap-2 shrink-0"
-          onClick={handleScrape}
+          onClick={() => handleScrape()}
           disabled={scraping || !url.trim()}
         >
           {scraping ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link className="w-4 h-4" />}

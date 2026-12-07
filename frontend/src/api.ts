@@ -796,6 +796,8 @@ export const maker = {
     fetchAPI<{ success: boolean }>(`/maker/notes/${noteId}`, { method: 'PUT', body: JSON.stringify({ fields, tags }) }),
 };
 
+export interface QuizletSearchResult { id: string; title: string; terms: number | null; url: string }
+
 export const studygo = {
   scrape: (url: string) =>
     fetchAPI<{ title: string; cards: { front: string; back: string; image?: string | null }[] }>('/studygo/scrape', {
@@ -804,6 +806,10 @@ export const studygo = {
 };
 
 export const quizlet = {
+  search: (q: string) =>
+    fetchAPI<{ results: QuizletSearchResult[] }>(`/quizlet/search?${new URLSearchParams({ q })}`),
+  migrateToAnki: () =>
+    fetchAPI<{ migrated: { title: string; deck: string; cards: number }[]; failed: { title: string; error: string }[] }>('/quizlet/migrate-to-anki', { method: 'POST' }),
   scrape: (url: string) =>
     fetchAPI<{ title: string; cards: { front: string; back: string; image?: string | null }[] }>('/quizlet/scrape', {
       method: 'POST',

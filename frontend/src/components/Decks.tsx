@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
 import i18n from 'i18next';
-import { BookOpen, Clock, Plus, Pencil, Trash2, ChevronRight, FolderOpen, X, ExternalLink, TrendingUp, Star, Layers, SlidersHorizontal, FilePen } from 'lucide-react';
+import { BookOpen, Clock, Plus, Pencil, Trash2, ChevronRight, FolderOpen, X, SlidersHorizontal, FilePen, Loader2 } from 'lucide-react';
 import { AnkiPageModal } from './AnkiPage';
 import { decks, quizlet, type DeckStats, type QuizletDeck } from '../api';
 import { Heatmap } from './Heatmap';
@@ -33,16 +33,32 @@ export function Decks() {
   const [quizletRenameModal, setQuizletRenameModal] = useState<{ deck: QuizletDeck; newName: string } | null>(null);
   const [quizletDeleteModal, setQuizletDeleteModal] = useState<QuizletDeck | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
-  const [quizletStats, setQuizletStats] = useState<Record<number, number>>({});
   const navigate = useNavigate();
+  const [migrating, setMigrating] = useState(false);
+  const [migrateResult, setMigrateResult] = useState<string | null>(null);
+
+  const migrateQuizlet = async () => {
+    if (!window.confirm(t('decks.migrateQuizletConfirm', { count: quizletDecks.length }))) return;
+    setMigrating(true);
+    try {
+      const r = await quizlet.migrateToAnki();
+      const failedIds = new Set(r.failed.map(f => f.title));
+      setQuizletDecks(d => d.filter(x => failedIds.has(x.title)));
+      setMigrateResult(r.failed.length
+        ? t('decks.migrateQuizletPartial', { done: r.migrated.length, failed: r.failed.map(f => f.title).join(', ') })
+        : null);
+      loadDecks();
+    } catch (e) {
+      setMigrateResult(e instanceof Error ? e.message : String(e));
+    } finally {
+      setMigrating(false);
+    }
+  };
 
   useEffect(() => {
     loadDecks();
     quizlet.listDecks().then(r => {
       setQuizletDecks(r.decks);
-      Promise.all(r.decks.map(d => quizlet.deckStats(d.id).then(s => [d.id, s.studied_today] as const)))
-        .then(entries => setQuizletStats(Object.fromEntries(entries)))
-        .catch(() => {});
     }).catch(() => {});
   }, []);
 
@@ -391,88 +407,13 @@ export function Decks() {
         </div>
       )}
 
-      {/* Quizlet Decks section */}
-      {currentPath.length === 0 && showQuizlet && (
-        <div className="space-y-3">
-          <h2 className="text-xl font-bold">{t('decks.myQuizletDecks')}</h2>
-          {quizletDecks.length === 0 ? (
-            <div className="card text-center text-(--text-secondary) py-6 text-sm">
-              {t('decks.noQuizletDecks')}{' '}
-              <button className="hover-accent" onClick={() => navigate('/import')}>
-                {t('decks.importOne')}
-              </button>
-            </div>
-          ) : (
-            <div className="grid gap-4 [&>*]:min-w-0 sm:grid-cols-2 lg:grid-cols-3 anim-stagger">
-              {quizletDecks.map(deck => (
-                <div
-                  key={deck.id}
-                  className="card border border-(--bg-tertiary) hover-border-accent transition-all cursor-pointer flex flex-col relative group"
-                  onClick={() => navigate(`/quizlet/${deck.id}/study`)}
-                >
-                  <div className="absolute top-3 right-3 flex items-center gap-1">
-                    {deck.url && (
-                      <a
-                        href={deck.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={e => e.stopPropagation()}
-                        className="icon-btn"
-                        title={t('decks.openOnQuizlet')}
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    )}
-                    <button
-                      className="icon-btn"
-                      title={t('decks.rename')}
-                      onClick={e => {
-                        e.stopPropagation();
-                        setQuizletRenameModal({ deck, newName: deck.title });
-                      }}
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      className="icon-btn icon-btn-danger"
-                      title={t('decks.delete')}
-                      onClick={e => {
-                        e.stopPropagation();
-                        setQuizletDeleteModal(deck);
-                      }}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-2 mb-3 pr-16">
-                    <div className="w-6 h-6 rounded flex items-center justify-center shrink-0" style={{ background: '#4257b2' }}>
-                      <span className="text-white font-bold text-xs">Q</span>
-                    </div>
-                    <h3 className="font-semibold text-lg truncate group-hover-accent transition-colors">
-                      {deck.title}
-                    </h3>
-                  </div>
-
-                  <div className="flex items-center gap-3 text-sm text-(--text-secondary) mb-4 flex-wrap">
-                    <span className="flex items-center gap-1"><Layers className="w-3.5 h-3.5 text-(--accent)" />{t('decks.cards', { count: deck.card_count })}</span>
-                    <span className="flex items-center gap-1">
-                      <TrendingUp className="w-3.5 h-3.5 text-(--accent)" />
-                      {t('decks.todayN', { n: quizletStats[deck.id] ?? 0 })}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Star className="w-3.5 h-3.5 fill-(--accent) text-(--accent)" />
-                      {t('decks.favoritedN', { n: deck.favorites_count ?? 0 })}
-                    </span>
-                  </div>
-
-                  <button className="btn btn-primary mt-auto" onClick={e => { e.stopPropagation(); navigate(`/quizlet/${deck.id}/study`); }}>
-                    {t('nav.study')}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+      {/* Old Quizlet sets: AnkiBase keeps every deck in Anki now, so these are converted once */}
+      {currentPath.length === 0 && showQuizlet && quizletDecks.length > 0 && (
+        <div className="card flex flex-col sm:flex-row sm:items-center gap-3">
+          <p className="flex-1 text-sm">{migrateResult ?? t('decks.migrateQuizlet', { count: quizletDecks.length })}</p>
+          <button className="btn btn-primary shrink-0" disabled={migrating} onClick={migrateQuizlet}>
+            {migrating && <Loader2 className="w-4 h-4 animate-spin" />} {t('decks.migrateQuizletButton')}
+          </button>
         </div>
       )}
 
