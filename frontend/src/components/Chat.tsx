@@ -68,7 +68,7 @@ export function Chat() {
       <div className="max-w-2xl mx-auto card text-center space-y-3 py-10">
         <h1 className="text-xl font-bold">{t('chat.title')}</h1>
         <p className="text-sm text-(--text-secondary)">{t('chat.notLinked')}</p>
-        <Link to="/settings?section=ai" className="btn btn-primary inline-flex">{t('chat.linkAccount')}</Link>
+        <Link to="/settings?tab=ai" className="btn btn-primary inline-flex">{t('chat.linkAccount')}</Link>
       </div>
     );
   }
