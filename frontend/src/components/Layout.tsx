@@ -144,19 +144,19 @@ export function Layout() {
     const onResult = (event: Event) => {
       const result = (event as CustomEvent<SyncResult>).detail;
       if (result.kind === 'done') {
-        pushToast({ icon: <CheckCircle className="w-5 h-5" />, title: 'Sync complete', message: 'Your cards are up to date.', duration: 3000 });
+        pushToast({ icon: <CheckCircle className="w-5 h-5" />, title: t('layout.syncComplete'), message: t('layout.upToDate'), duration: 3000 });
       } else if (result.kind === 'conflict') {
         setSyncConflictRecommendation(result.recommendation);
         setShowSyncConflict(true);
       } else if (result.kind === 'not-configured') {
         navigate('/settings?tab=sync');
       } else {
-        pushToast({ icon: <AlertCircle className="w-5 h-5" />, title: 'Sync failed', message: result.message, duration: 6000 });
+        pushToast({ icon: <AlertCircle className="w-5 h-5" />, title: t('layout.syncFailed'), message: result.message, duration: 6000 });
       }
     };
     window.addEventListener('anki-sync-result', onResult);
     return () => window.removeEventListener('anki-sync-result', onResult);
-  }, [navigate]);
+  }, [navigate, t]);
 
   const handleSync = () => { runSync(); };
 
@@ -164,8 +164,8 @@ export function Layout() {
     window.dispatchEvent(new CustomEvent('anki-sync-complete'));
     pushToast({
       icon: <CheckCircle className="w-5 h-5" />,
-      title: 'Sync complete',
-      message: 'Your cards are up to date.',
+      title: t('layout.syncComplete'),
+      message: t('layout.upToDate'),
       duration: 3000,
     });
   };
@@ -193,9 +193,9 @@ export function Layout() {
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {offline && (
-              <button onClick={() => appStatus.check()} title="Offline: tap to try again"
+              <button onClick={() => appStatus.check()} title={t('layout.offlineTitle')}
                 className="h-9 px-2.5 rounded-lg flex items-center gap-1.5 text-xs font-medium bg-(--warning)/15 text-(--warning)">
-                <CloudOff className="w-4 h-4" /> Offline{pending ? ` · ${pending}` : ''}
+                <CloudOff className="w-4 h-4" /> {t('layout.offline')}{pending ? ` · ${pending}` : ''}
               </button>
             )}
 
@@ -203,10 +203,10 @@ export function Layout() {
               <button
                 onClick={() => setShowUpdateModal(true)}
                 className="btn btn-primary flex items-center gap-2 px-2 sm:px-4"
-                title="Update available"
+                title={t('layout.updateAvailable')}
               >
                 <RefreshCw className="w-4 h-4" />
-                <span className="hidden sm:inline">Update</span>
+                <span className="hidden sm:inline">{t('layout.update')}</span>
               </button>
             )}
 

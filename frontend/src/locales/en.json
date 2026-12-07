@@ -82,7 +82,9 @@
     "switchTo": "Switch to",
     "thu": "Thu",
     "tue": "Tue",
-    "wed": "Wed"
+    "wed": "Wed",
+    "currentYear": "Return to current year",
+    "all": "All"
   },
   "import": {
     "backgroundMessage": "An import was running when you left this page and may still be finishing. Check your decks in a moment.",
@@ -1293,5 +1295,14 @@
     "state": {
       "suspended": "Suspended"
     }
+  },
+  "layout": {
+    "syncComplete": "Sync complete",
+    "upToDate": "Your cards are up to date.",
+    "syncFailed": "Sync failed",
+    "offlineTitle": "Offline: tap to try again",
+    "offline": "Offline",
+    "updateAvailable": "Update available",
+    "update": "Update"
   }
 }

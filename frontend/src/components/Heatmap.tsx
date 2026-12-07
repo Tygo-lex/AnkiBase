@@ -394,7 +394,7 @@ export function Heatmap({ className = '' }: HeatmapProps) {
             onClick={handleResetYear}
             disabled={year === currentYear}
             className="px-3 py-1.5 text-sm font-medium min-w-[60px] text-center rounded hover-bg-tertiary transition-colors disabled:opacity-50 disabled:cursor-default"
-            title={year !== currentYear ? 'Return to current year' : undefined}
+            title={year !== currentYear ? t('heatmap.currentYear') : undefined}
           >
             {year}
           </button>
@@ -411,7 +411,7 @@ export function Heatmap({ className = '' }: HeatmapProps) {
             value={source}
             onChange={e => setSource(e.target.value as Source)}
           >
-            <option value="all">All</option>
+            <option value="all">{t('heatmap.all')}</option>
             <option value="anki">Anki</option>
             <option value="quizlet">Quizlet</option>
           </select>
