@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Wand2, Settings2, Loader2, Star, BookOpen, RefreshCw, Shuffle, X, ChevronDown, Sparkles, AlertTriangle, Search as SearchIcon, Layers, GalleryVerticalEnd, PencilLine } from 'lucide-react';
 import { decks, quizlet as quizletApi, settings, story as storyApi, type DeckWordsResponse, type ProviderInfo, type WordData } from '../api';
+import { useTranslation } from 'react-i18next';
 import { Segmented, Toggle } from './quizlet/ui';
 import { AiPanel, Select, type AiChoice } from './story/AiPanel';
 import { buildVocab, paragraphs, splitLine } from './story/text';
@@ -11,15 +12,12 @@ type Cat = 'new' | 'learning' | 'relearning' | 'young' | 'mature';
 
 const LANGUAGES = ['French', 'Japanese', 'German', 'Spanish', 'Italian', 'Portuguese', 'English', 'Korean', 'Chinese', 'Russian', 'Dutch'];
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
-const STYLES = [
-  { value: 'casual', label: 'Everyday' }, { value: 'funny', label: 'Funny' }, { value: 'adventure', label: 'Adventure' },
-  { value: 'dramatic', label: 'Dramatic' }, { value: 'mystery', label: 'Mystery' }, { value: 'educational', label: 'Informative' },
-  { value: 'formal', label: 'Formal' }, { value: 'custom', label: 'Custom…' },
-];
+const STYLES = ['casual', 'funny', 'adventure', 'dramatic', 'mystery', 'educational', 'formal', 'custom'];
 const CAT_COLOR: Record<Cat, string> = { new: '#3987e5', learning: '#d95926', relearning: '#e66767', young: '#199e70', mature: '#008300' };
+/** Translation keys of the card-state labels. */
 const CAT_LABEL: Record<Source, Partial<Record<Cat, string>>> = {
-  anki: { learning: 'Learning', relearning: 'Relearning', young: 'Young', mature: 'Mature', new: 'New' },
-  quizlet: { learning: 'Still learning', young: 'Familiar', mature: 'Mastered', new: 'Not studied' },
+  anki: { learning: 'story.cat.learning', relearning: 'story.cat.relearning', young: 'story.cat.young', mature: 'story.cat.mature', new: 'story.cat.new' },
+  quizlet: { learning: 'quizlet.level.stillLearning', young: 'quizlet.level.familiar', mature: 'quizlet.level.mastered', new: 'quizlet.level.notStudied' },
   custom: {},
 };
 const DEFAULT_WEIGHTS: Record<Cat, number> = { learning: 5, relearning: 4, young: 2, mature: 1, new: 2 };
@@ -75,6 +73,7 @@ function pick(source: Source, data: Words, p: Prefs): string[] {
 }
 
 export function Story() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [prefs, setPrefs] = useState<Prefs>(() => store.get('story-prefs', DEFAULT_PREFS));
   const set = (p: Partial<Prefs>) => setPrefs(prev => { const next = { ...prev, ...p }; store.set('story-prefs', next); return next; });
@@ -144,7 +143,7 @@ export function Story() {
   const allWords = useMemo(() => [...new Set([...(prefs.source === 'custom' ? [] : selected), ...extraWords])], [selected, extraWords, prefs.source]);
 
   const generate = async () => {
-    if (!allWords.length) { setError('Pick some words first.'); return; }
+    if (!allWords.length) { setError(t('story.pickFirst')); return; }
     if (!ai.provider) { setShowAi(true); return; }
     setBusy(true); setError(null);
     try {
@@ -163,9 +162,9 @@ export function Story() {
         deckName: sourceName, name: title.trim() || undefined,
         lookupFields: lookupFields.length ? lookupFields : undefined,
       });
-      setResult({ id: r.story_id, title: r.title ?? 'Your story', story: r.story, forms: r.word_forms ?? {}, by: [r.provider_used, r.model_used].filter(Boolean).join(' · ') });
+      setResult({ id: r.story_id, title: r.title ?? t('story.yourStory'), story: r.story, forms: r.word_forms ?? {}, by: [r.provider_used, r.model_used].filter(Boolean).join(' · ') });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not write the story');
+      setError(e instanceof Error ? e.message : t('story.writeFailed'));
     } finally { setBusy(false); }
   };
 
@@ -178,11 +177,11 @@ export function Story() {
     <div className="max-w-6xl mx-auto space-y-5 pb-24 lg:pb-10">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold">Story</h2>
-          <p className="text-sm text-(--text-secondary) mt-0.5">Turn the words you’re learning into a short story, then read it in Reading.</p>
+          <h2 className="text-xl font-bold">{t('story.title')}</h2>
+          <p className="text-sm text-(--text-secondary) mt-0.5">{t('story.subtitle')}</p>
         </div>
         <button onClick={() => setShowAi(true)} className="h-9 px-3 rounded-lg bg-(--bg-tertiary) text-sm text-(--text-secondary) hover:text-white inline-flex items-center gap-2 shrink-0 transition-colors">
-          <Settings2 className="w-4 h-4" /> <span className="hidden sm:inline">AI settings</span>
+          <Settings2 className="w-4 h-4" /> <span className="hidden sm:inline">{t('story.aiSettings')}</span>
         </button>
       </div>
 
@@ -191,65 +190,65 @@ export function Story() {
           {/* ── Words ─────────────────────────────── */}
           <section className="card space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-semibold">Words</h3>
-              <span className="text-xs text-(--text-secondary)">{allWords.length} selected</span>
+              <h3 className="font-semibold">{t('story.words')}</h3>
+              <span className="text-xs text-(--text-secondary)">{t('story.selected', { count: allWords.length })}</span>
             </div>
             <Segmented full value={prefs.source} onChange={v => set({ source: v })} size="md" options={[
-              { value: 'anki', label: 'Anki deck', icon: <Layers className="w-4 h-4" /> },
-              { value: 'quizlet', label: 'Quizlet set', icon: <GalleryVerticalEnd className="w-4 h-4" /> },
-              { value: 'custom', label: 'My words', icon: <PencilLine className="w-4 h-4" /> },
+              { value: 'anki', label: t('story.sourceAnki'), icon: <Layers className="w-4 h-4" /> },
+              { value: 'quizlet', label: t('story.sourceQuizlet'), icon: <GalleryVerticalEnd className="w-4 h-4" /> },
+              { value: 'custom', label: t('story.sourceCustom'), icon: <PencilLine className="w-4 h-4" /> },
             ]} />
 
             {prefs.source === 'anki' && (
               <div className={`grid grid-cols-1 gap-2 ${data && data.available_fields.length > 1 ? 'sm:grid-cols-[1fr_auto]' : ''}`}>
-                <Select value={prefs.deck} onChange={v => set({ deck: v, field: '' })} placeholder="Choose a deck…"
+                <Select value={prefs.deck} onChange={v => set({ deck: v, field: '' })} placeholder={t('story.chooseDeck')}
                   options={ankiDecks.map(d => ({ value: d, label: d.replace(/::/g, ' › ') }))} />
                 {data && data.available_fields.length > 1 && (
-                  <Select value={prefs.field} onChange={v => set({ field: v })} placeholder={`Field: ${data.field_used ?? 'auto'}`}
-                    options={data.available_fields.map(f => ({ value: f, label: `Field: ${f}` }))} />
+                  <Select value={prefs.field} onChange={v => set({ field: v })} placeholder={t('story.field', { field: data.field_used ?? t('story.auto') })}
+                    options={data.available_fields.map(f => ({ value: f, label: t('story.field', { field: f }) }))} />
                 )}
               </div>
             )}
             {prefs.source === 'quizlet' && (
               <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2 items-center">
-                <Select value={prefs.set} onChange={v => set({ set: v })} placeholder={sets.length ? 'Choose a set…' : 'No Quizlet sets yet'}
+                <Select value={prefs.set} onChange={v => set({ set: v })} placeholder={sets.length ? t('story.chooseSet') : t('story.noSets')}
                   options={sets.map(s => ({ value: String(s.id), label: `${s.title} (${s.card_count})` }))} />
-                <Segmented size="field" value={prefs.side} onChange={v => set({ side: v })} options={[{ value: 'term', label: 'Terms' }, { value: 'definition', label: 'Definitions' }]} />
+                <Segmented size="field" value={prefs.side} onChange={v => set({ side: v })} options={[{ value: 'term', label: t('story.terms') }, { value: 'definition', label: t('story.definitions') }]} />
               </div>
             )}
 
             {prefs.source !== 'custom' && (loadingWords ? (
               <div className="space-y-2">{[0, 1].map(i => <div key={i} className="skeleton h-9 rounded-lg" />)}</div>
             ) : data && (data.words.length === 0 ? (
-              <p className="text-sm text-(--text-secondary)">No words found here.</p>
+              <p className="text-sm text-(--text-secondary)">{t('story.noWords')}</p>
             ) : (
               <div className="space-y-4">
                 <Segmented full value={prefs.mode} onChange={v => repick({ mode: v })}
-                  options={[{ value: 'weighted', label: 'Smart pick' }, { value: 'manual', label: 'Choose myself' }]} />
+                  options={[{ value: 'weighted', label: t('story.smartPick') }, { value: 'manual', label: t('story.chooseMyself') }]} />
                 {prefs.mode === 'weighted' ? (
                   <div className="space-y-3">
                     <label className="block">
-                      <div className="flex justify-between text-sm mb-1"><span>How many words</span><span className="tabular-nums font-medium">{prefs.count}</span></div>
+                      <div className="flex justify-between text-sm mb-1"><span>{t('story.howMany')}</span><span className="tabular-nums font-medium">{prefs.count}</span></div>
                       <input type="range" min={Math.min(3, data.words.length)} max={Math.min(MAX_WORDS, data.words.length)} value={Math.min(prefs.count, data.words.length)}
                         onChange={e => repick({ count: Number(e.target.value) })} className="w-full accent-(--accent)" />
                     </label>
                     {prefs.source === 'quizlet' ? (
                       <div className="space-y-2.5">
                         <div className="flex items-center justify-between gap-3 text-sm">
-                          <span>Starred terms first <span className="text-xs text-(--text-secondary)">· {data.starred?.length ?? 0} starred</span></span>
+                          <span>{t('story.starredFirst')} <span className="text-xs text-(--text-secondary)">{t('story.starredCount', { count: data.starred?.length ?? 0 })}</span></span>
                           <Toggle on={prefs.qStarred} disabled={!data.starred?.length} onChange={v => repick({ qStarred: v })} />
                         </div>
                         <div className="flex items-center justify-between gap-3 text-sm">
-                          <span>Terms I miss most first <span className="text-xs text-(--text-secondary)">· {Object.keys(data.missed ?? {}).length} missed</span></span>
+                          <span>{t('story.missedFirst')} <span className="text-xs text-(--text-secondary)">{t('story.missedCount', { count: Object.keys(data.missed ?? {}).length })}</span></span>
                           <Toggle on={prefs.qMissed} disabled={!Object.keys(data.missed ?? {}).length} onChange={v => repick({ qMissed: v })} />
                         </div>
-                        <p className="text-xs text-(--text-secondary)">The rest are picked at random from the set.</p>
+                        <p className="text-xs text-(--text-secondary)">{t('story.restRandom')}</p>
                       </div>
-                    ) : <p className="text-xs text-(--text-secondary)">Favour words you’re still learning:</p>}
+                    ) : <p className="text-xs text-(--text-secondary)">{t('story.favour')}</p>}
                     {prefs.source === 'anki' && (Object.keys(catLabels) as Cat[]).filter(c => (counts as Record<string, number>)[c]).map(c => (
                       <label key={c} className="grid grid-cols-[8rem_1fr_2rem] items-center gap-3 text-sm">
                         <span className="flex items-center gap-2 text-(--text-secondary)">
-                          <span className="w-2 h-2 rounded-full" style={{ background: CAT_COLOR[c] }} />{catLabels[c]}
+                          <span className="w-2 h-2 rounded-full" style={{ background: CAT_COLOR[c] }} />{t(catLabels[c]!)}
                           <span className="text-xs opacity-70">{(counts as Record<string, number>)[c] ?? 0}</span>
                         </span>
                         <input type="range" min={0} max={5} value={prefs.weights[c]} onChange={e => repick({ weights: { ...prefs.weights, [c]: Number(e.target.value) } })}
@@ -257,17 +256,17 @@ export function Story() {
                         <span className="text-right tabular-nums text-xs text-(--text-secondary)">{prefs.weights[c]}</span>
                       </label>
                     ))}
-                    <button onClick={() => repick()} className="text-xs text-(--text-secondary) hover-accent inline-flex items-center gap-1.5"><Shuffle className="w-3.5 h-3.5" /> Pick again</button>
+                    <button onClick={() => repick()} className="text-xs text-(--text-secondary) hover-accent inline-flex items-center gap-1.5"><Shuffle className="w-3.5 h-3.5" /> {t('story.pickAgain')}</button>
                   </div>
                 ) : (
                   <div className="space-y-2">
                     <div className="flex gap-2">
                       <div className="relative flex-1 min-w-0">
                         <SearchIcon className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-(--text-secondary) pointer-events-none" />
-                        <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Filter words" className="input w-full h-9 !py-0 !pl-9 text-sm" />
+                        <input value={filter} onChange={e => setFilter(e.target.value)} placeholder={t('story.filterWords')} className="input w-full h-9 !py-0 !pl-9 text-sm" />
                       </div>
-                      <button onClick={() => setSelected(data.words.slice())} className="h-9 px-3 rounded-lg bg-(--bg-tertiary) text-xs text-(--text-secondary) hover:text-white">All</button>
-                      <button onClick={() => setSelected([])} className="h-9 px-3 rounded-lg bg-(--bg-tertiary) text-xs text-(--text-secondary) hover:text-white">None</button>
+                      <button onClick={() => setSelected(data.words.slice())} className="h-9 px-3 rounded-lg bg-(--bg-tertiary) text-xs text-(--text-secondary) hover:text-white">{t('story.all')}</button>
+                      <button onClick={() => setSelected([])} className="h-9 px-3 rounded-lg bg-(--bg-tertiary) text-xs text-(--text-secondary) hover:text-white">{t('story.none')}</button>
                     </div>
                     <div className="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto p-0.5">
                       {shown.map(w => {
@@ -288,7 +287,7 @@ export function Story() {
                     {selected.map(w => (
                       <span key={w} className="h-7 pl-2.5 pr-1 rounded-md text-xs bg-(--bg-tertiary) inline-flex items-center gap-1.5">
                         <WordMark word={w} data={data} source={prefs.source} cat={(data.categories[w] ?? 'new') as Cat} />{w}
-                        <button onClick={() => setSelected(s => s.filter(x => x !== w))} className="w-5 h-5 rounded flex items-center justify-center text-(--text-secondary) hover:text-white hover:bg-white/10" aria-label={`Remove ${w}`}><X className="w-3 h-3" /></button>
+                        <button onClick={() => setSelected(s => s.filter(x => x !== w))} className="w-5 h-5 rounded flex items-center justify-center text-(--text-secondary) hover:text-white hover:bg-white/10" aria-label={t('story.removeWord', { word: w })}><X className="w-3 h-3" /></button>
                       </span>
                     ))}
                   </div>
@@ -297,7 +296,7 @@ export function Story() {
             )))}
 
             <label className="block space-y-1">
-              <span className="text-xs text-(--text-secondary)">{prefs.source === 'custom' ? 'Your words (comma or one per line)' : 'Add more words (optional)'}</span>
+              <span className="text-xs text-(--text-secondary)">{prefs.source === 'custom' ? t('story.yourWords') : t('story.addMore')}</span>
               <textarea value={extra} onChange={e => setExtra(e.target.value)} rows={prefs.source === 'custom' ? 4 : 2}
                 placeholder="le marché, acheter, la boulangerie" className="input w-full text-sm" />
             </label>
@@ -305,46 +304,46 @@ export function Story() {
 
           {/* ── Story ─────────────────────────────── */}
           <section className="card space-y-4">
-            <h3 className="font-semibold">Story</h3>
+            <h3 className="font-semibold">{t('story.storyHeading')}</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Labeled label="Language">
-                <Select value={prefs.language} onChange={v => set({ language: v, translation: v ? prefs.translation : '' })} placeholder="Same as the words"
-                  options={LANGUAGES.map(l => ({ value: l, label: l }))} />
+              <Labeled label={t('story.language')}>
+                <Select value={prefs.language} onChange={v => set({ language: v, translation: v ? prefs.translation : '' })} placeholder={t('story.sameAsWords')}
+                  options={LANGUAGES.map(l => ({ value: l, label: t(`story.languages.${l}`) }))} />
               </Labeled>
-              <Labeled label="Translate each paragraph into" hint={!prefs.language ? 'Choose the story language first' : undefined}>
-                <Select value={prefs.translation} onChange={v => set({ translation: v })} placeholder="No translation"
-                  options={LANGUAGES.filter(l => l !== prefs.language).map(l => ({ value: l, label: l }))} className={!prefs.language ? 'opacity-50 pointer-events-none' : ''} />
+              <Labeled label={t('story.translateInto')} hint={!prefs.language ? t('story.chooseLanguageFirst') : undefined}>
+                <Select value={prefs.translation} onChange={v => set({ translation: v })} placeholder={t('story.noTranslation')}
+                  options={LANGUAGES.filter(l => l !== prefs.language).map(l => ({ value: l, label: t(`story.languages.${l}`) }))} className={!prefs.language ? 'opacity-50 pointer-events-none' : ''} />
               </Labeled>
             </div>
-            <Labeled label="Your level" hint="Keeps grammar and the other words at a level you can follow">
+            <Labeled label={t('story.yourLevel')} hint={t('story.levelHint')}>
               <Segmented full value={prefs.level || 'any'} onChange={v => set({ level: v === 'any' ? '' : v })}
-                options={[...LEVELS.map(l => ({ value: l, label: l })), { value: 'any', label: 'Any' }]} />
+                options={[...LEVELS.map(l => ({ value: l, label: l })), { value: 'any', label: t('story.any') }]} />
             </Labeled>
-            <Labeled label="Length">
+            <Labeled label={t('story.length')}>
               <Segmented full value={prefs.length} onChange={v => set({ length: v })}
-                options={[{ value: 'auto', label: 'Auto' }, { value: 'short', label: 'Short' }, { value: 'medium', label: 'Medium' }, { value: 'long', label: 'Long' }]} />
+                options={[{ value: 'auto', label: t('story.lengthAuto') }, { value: 'short', label: t('story.lengthShort') }, { value: 'medium', label: t('story.lengthMedium') }, { value: 'long', label: t('story.lengthLong') }]} />
             </Labeled>
-            <Labeled label="Tone">
+            <Labeled label={t('story.tone')}>
               <div className="flex flex-wrap gap-1.5">
                 {STYLES.map(s => (
-                  <button key={s.value} onClick={() => set({ style: s.value })}
-                    className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors ${prefs.style === s.value ? 'bg-(--accent) text-white' : 'bg-(--bg-tertiary) text-(--text-secondary) hover:text-white'}`}>
-                    {s.label}
+                  <button key={s} onClick={() => set({ style: s })}
+                    className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors ${prefs.style === s ? 'bg-(--accent) text-white' : 'bg-(--bg-tertiary) text-(--text-secondary) hover:text-white'}`}>
+                    {t(`story.styles.${s}`)}
                   </button>
                 ))}
               </div>
             </Labeled>
             {prefs.style === 'custom' && (
               <textarea value={instructions} onChange={e => setInstructions(e.target.value)} rows={2}
-                placeholder="e.g. A detective story set in a Paris bakery, told by the baker’s cat" className="input w-full text-sm" />
+                placeholder={t('story.customPlaceholder')} className="input w-full text-sm" />
             )}
-            <Labeled label="Title (optional)">
-              <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Let the AI choose" className="input w-full h-10 !py-0 text-sm" />
+            <Labeled label={t('story.titleOptional')}>
+              <input value={title} onChange={e => setTitle(e.target.value)} placeholder={t('story.letAiChoose')} className="input w-full h-10 !py-0 text-sm" />
             </Labeled>
             {data && data.available_fields.length > 1 && (
               <details className="group text-sm">
                 <summary className="cursor-pointer list-none text-xs text-(--text-secondary) hover:text-white inline-flex items-center gap-1">
-                  <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" /> Shown when you tap a word in Reading
+                  <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" /> {t('story.shownOnTap')}
                 </summary>
                 <div className="flex flex-wrap gap-1.5 mt-2">
                   {data.available_fields.filter(f => f !== data.field_used).map(f => {
@@ -365,10 +364,10 @@ export function Story() {
           <section className="card space-y-3">
             <button onClick={generate} disabled={busy || !allWords.length}
               className="btn btn-primary w-full h-12 text-base inline-flex items-center justify-center gap-2 disabled:opacity-50">
-              {busy ? <><Loader2 className="w-5 h-5 animate-spin" /> Writing your story…</> : <><Wand2 className="w-5 h-5" /> Write story with {allWords.length} {allWords.length === 1 ? 'word' : 'words'}</>}
+              {busy ? <><Loader2 className="w-5 h-5 animate-spin" /> {t('story.writing')}</> : <><Wand2 className="w-5 h-5" /> {t('story.writeWithWords', { count: allWords.length })}</>}
             </button>
             <button onClick={() => setShowAi(true)} className="w-full text-xs text-(--text-secondary) hover:text-white text-center">
-              {providerName ? <>Written by {providerName}{ai.model ? ` · ${ai.model}` : ''} · change</> : <span className="text-(--warning)">Add an AI key to start →</span>}
+              {providerName ? t('story.writtenBy', { name: providerName, model: ai.model ? ` · ${ai.model}` : '' }) : <span className="text-(--warning)">{t('story.addKey')}</span>}
             </button>
             {error && <p className="text-sm text-(--error) flex items-start gap-2"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />{error}</p>}
           </section>
@@ -383,11 +382,11 @@ export function Story() {
                   <h3 className="text-lg font-bold">{result.title}</h3>
                   {result.by && <p className="text-xs text-(--text-secondary) mt-0.5 flex items-center gap-1"><Sparkles className="w-3 h-3" />{result.by}</p>}
                 </div>
-                <button onClick={generate} disabled={busy} title="Write another version" className="icon-btn shrink-0"><RefreshCw className="w-4 h-4" /></button>
+                <button onClick={generate} disabled={busy} title={t('story.writeAnother')} className="icon-btn shrink-0"><RefreshCw className="w-4 h-4" /></button>
               </div>
               <StoryPreview text={result.story} words={allWords} forms={result.forms} />
               <button onClick={() => navigate(`/reading?story=${result.id}`)} className="btn btn-primary w-full inline-flex items-center justify-center gap-2">
-                <BookOpen className="w-4 h-4" /> Read it with word lookups
+                <BookOpen className="w-4 h-4" /> {t('story.readWithLookups')}
               </button>
             </section>
           )}

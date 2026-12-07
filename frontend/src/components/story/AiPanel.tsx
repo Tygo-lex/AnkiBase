@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Eye, EyeOff, Pencil, Trash2, Check, Copy, Loader2, ChevronDown } from 'lucide-react';
 import { auth, settings, type ProviderInfo } from '../../api';
+import { useTranslation } from 'react-i18next';
 import { SidePanel } from '../quizlet/ui';
 
 export interface AiChoice { provider: string; model: string }
@@ -20,6 +21,7 @@ export function AiPanel({ providers, configured, choice, onChoice, onKeysChanged
   onKeysChanged: () => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [models, setModels] = useState<Record<string, { id: string; name: string }[]>>({});
   // Only users allowed to manage the keys see and change them; others just pick a model.
   const [canManageKeys, setCanManageKeys] = useState(false);
@@ -60,7 +62,7 @@ export function AiPanel({ providers, configured, choice, onChoice, onKeysChanged
       setDraft('');
       if (!choice.provider) onChoice({ provider: p, model: providers[p]?.default_model ?? '' });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t save');
+      setError(e instanceof Error ? e.message : t('story.ai.saveFailed'));
     } finally { setBusy(false); }
   };
 
@@ -79,39 +81,39 @@ export function AiPanel({ providers, configured, choice, onChoice, onKeysChanged
   const modelList = models[choice.provider] ?? providers[choice.provider]?.models ?? [];
 
   return (
-    <SidePanel title="AI settings" onClose={onClose}>
+    <SidePanel title={t('story.ai.title')} onClose={onClose}>
       <div className="p-6 space-y-4">
         <div>
-          <p className="font-medium text-sm">Writer</p>
-          <p className="text-xs text-(--text-secondary) mt-0.5">The AI that writes your stories.</p>
+          <p className="font-medium text-sm">{t('story.ai.writer')}</p>
+          <p className="text-xs text-(--text-secondary) mt-0.5">{t('story.ai.writerHint')}</p>
         </div>
         {ready.length === 0 ? (
-          <p className="text-sm text-(--text-secondary)">Add an API key below to start writing stories.</p>
+          <p className="text-sm text-(--text-secondary)">{t('story.ai.needKey')}</p>
         ) : (
           <div className="space-y-2">
             <Select value={choice.provider} onChange={p => onChoice({ provider: p, model: providers[p]?.default_model ?? '' })}
               options={ready.map(([id, info]) => ({ value: id, label: info.name }))} />
             <Select value={choice.model} onChange={m => onChoice({ ...choice, model: m })}
               options={[...(modelList.some(m => m.id === choice.model) || !choice.model ? [] : [{ id: choice.model, name: choice.model }]), ...modelList]
-                .map(m => ({ value: m.id, label: m.name }))} placeholder="Default model" />
+                .map(m => ({ value: m.id, label: m.name }))} placeholder={t('story.ai.defaultModel')} />
           </div>
         )}
       </div>
 
       <div className="p-6 space-y-3">
         <div>
-          <p className="font-medium text-sm">API keys</p>
-          <p className="text-xs text-(--text-secondary) mt-0.5">Stored on your server. Keys from the .env file can’t be removed here.</p>
+          <p className="font-medium text-sm">{t('story.ai.apiKeys')}</p>
+          <p className="text-xs text-(--text-secondary) mt-0.5">{t('story.ai.keysHint')}</p>
         </div>
         {Object.entries(providers).map(([id, info]) => (
           <div key={id} className="rounded-xl bg-(--bg-tertiary)/60 p-3 space-y-2">
             <div className="flex items-center gap-2">
               <span className="font-medium text-sm flex-1">{info.name}</span>
               <span className={`text-[11px] px-2 py-0.5 rounded-full ${configured[id] ? 'bg-green-500/15 text-green-400' : 'bg-white/5 text-(--text-secondary)'}`}>
-                {configured[id] ? (envKeys[id] ? 'from .env' : 'Connected') : 'Not set'}
+                {configured[id] ? (envKeys[id] ? t('story.ai.fromEnv') : t('story.ai.connected')) : t('story.ai.notSet')}
               </span>
               {canManageKeys && editing !== id && (
-                <button className="icon-btn" title={id === CUSTOM ? (configured[id] ? 'Change server' : 'Add server') : configured[id] ? 'Change key' : 'Add key'}
+                <button className="icon-btn" title={id === CUSTOM ? (configured[id] ? t('story.ai.changeServer') : t('story.ai.addServer')) : configured[id] ? t('story.ai.changeKey') : t('story.ai.addKey')}
                   onClick={async () => {
                     setEditing(id); setReveal(false); setDraft(''); setDraftUrl(''); setError('');
                     if (configured[id]) settings.getFullApiKey(id).then(r => { setDraft(r.api_key || ''); setDraftUrl(r.base_url || ''); }).catch(() => {});
@@ -120,17 +122,17 @@ export function AiPanel({ providers, configured, choice, onChoice, onKeysChanged
                 </button>
               )}
               {canManageKeys && configured[id] && !envKeys[id] && editing !== id && (
-                <button className="icon-btn icon-btn-danger" title="Remove key" onClick={() => setConfirmDelete(id)}><Trash2 className="w-3.5 h-3.5" /></button>
+                <button className="icon-btn icon-btn-danger" title={t('story.ai.removeKey')} onClick={() => setConfirmDelete(id)}><Trash2 className="w-3.5 h-3.5" /></button>
               )}
             </div>
             {id === CUSTOM && editing !== id && (
               <p className="text-xs text-(--text-secondary)">
-                {keys[id] ? <span className="font-mono break-all">{keys[id]}</span> : 'Ollama, Open WebUI, LM Studio or any other OpenAI-compatible server.'}
+                {keys[id] ? <span className="font-mono break-all">{keys[id]}</span> : t('story.ai.customHint')}
               </p>
             )}
             {canManageKeys && keys[id] && id !== CUSTOM && editing !== id && (
               <button className="text-xs text-(--text-secondary) hover:text-white font-mono inline-flex items-center gap-1.5"
-                title="Copy the full key"
+                title={t('story.ai.copyKey')}
                 onClick={async () => {
                   try { const r = await settings.getFullApiKey(id); await navigator.clipboard.writeText(r.api_key); setCopied(id); setTimeout(() => setCopied(null), 1500); } catch { /* clipboard unavailable */ }
                 }}>
@@ -142,29 +144,29 @@ export function AiPanel({ providers, configured, choice, onChoice, onKeysChanged
                 {id === CUSTOM && (
                   <input type="url" value={draftUrl} onChange={e => setDraftUrl(e.target.value)} autoFocus
                     placeholder="http://192.168.1.10:11434" className="input w-full text-sm font-mono"
-                    autoCapitalize="off" autoCorrect="off" spellCheck={false} aria-label="Server address" />
+                    autoCapitalize="off" autoCorrect="off" spellCheck={false} aria-label={t('story.ai.serverAddress')} />
                 )}
                 <div className="relative">
                   <input type={reveal ? 'text' : 'password'} value={draft} onChange={e => setDraft(e.target.value)} autoFocus={id !== CUSTOM}
-                    placeholder={id === CUSTOM ? 'API key (if the server needs one)' : 'Paste API key'} className="input w-full !pr-10 text-sm" />
+                    placeholder={id === CUSTOM ? t('story.ai.keyIfNeeded') : t('story.ai.pasteKey')} className="input w-full !pr-10 text-sm" />
                   <button type="button" onClick={() => setReveal(r => !r)} className="absolute right-3 top-1/2 -translate-y-1/2 text-(--text-secondary) hover:text-white">
                     {reveal ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
                 {error && <p className="text-xs text-(--error)">{error}</p>}
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => setEditing(null)} className="btn btn-secondary flex-1 text-sm">Cancel</button>
+                  <button type="button" onClick={() => setEditing(null)} className="btn btn-secondary flex-1 text-sm">{t('common.cancel')}</button>
                   <button type="submit" disabled={busy || !(id === CUSTOM ? draftUrl : draft).trim()} className="btn btn-primary flex-1 text-sm inline-flex items-center justify-center gap-2">
-                    {busy && <Loader2 className="w-4 h-4 animate-spin" />}Save
+                    {busy && <Loader2 className="w-4 h-4 animate-spin" />}{t('common.save')}
                   </button>
                 </div>
               </form>
             )}
             {confirmDelete === id && (
               <div className="flex items-center gap-2 text-sm">
-                <span className="flex-1 text-(--text-secondary)">{id === CUSTOM ? 'Remove this server?' : 'Remove this key?'}</span>
-                <button onClick={() => setConfirmDelete(null)} className="btn btn-secondary text-xs py-1 px-3">Keep</button>
-                <button onClick={() => deleteKey(id)} className="btn btn-error text-xs py-1 px-3">Remove</button>
+                <span className="flex-1 text-(--text-secondary)">{id === CUSTOM ? t('story.ai.removeServerQ') : t('story.ai.removeKeyQ')}</span>
+                <button onClick={() => setConfirmDelete(null)} className="btn btn-secondary text-xs py-1 px-3">{t('story.ai.keep')}</button>
+                <button onClick={() => deleteKey(id)} className="btn btn-error text-xs py-1 px-3">{t('story.ai.remove')}</button>
               </div>
             )}
           </div>
