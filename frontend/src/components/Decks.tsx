@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { BookOpen, Clock, Plus, Pencil, Trash2, ChevronRight, FolderOpen, X, ExternalLink, TrendingUp, Star, Layers, SlidersHorizontal, FilePen } from 'lucide-react';
 import { AnkiPageModal } from './AnkiPage';
 import { decks, quizlet, type DeckStats, type QuizletDeck } from '../api';
@@ -89,7 +89,7 @@ export function Decks() {
 
       setDeckList(list);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load decks');
+      setError(err instanceof Error ? err.message : t('decks.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -121,7 +121,7 @@ export function Decks() {
       setRenameModal(null);
       await loadDecks();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to rename deck');
+      setError(err instanceof Error ? err.message : t('decks.renameFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -136,7 +136,7 @@ export function Decks() {
       setDeleteModal(null);
       await loadDecks();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete deck');
+      setError(err instanceof Error ? err.message : t('decks.deleteFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -150,7 +150,7 @@ export function Decks() {
       setQuizletDecks(d => d.map(x => x.id === quizletRenameModal.deck.id ? { ...x, title: quizletRenameModal.newName.trim() } : x));
       setQuizletRenameModal(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to rename deck');
+      setError(err instanceof Error ? err.message : t('decks.renameFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -164,7 +164,7 @@ export function Decks() {
       setQuizletDecks(d => d.filter(x => x.id !== quizletDeleteModal.id));
       setQuizletDeleteModal(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete deck');
+      setError(err instanceof Error ? err.message : t('decks.deleteFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -268,7 +268,7 @@ export function Decks() {
 
       <div className="flex items-center gap-3">
         <h2 className="text-xl font-bold flex-1">
-          {currentPath.length > 0 ? currentPath[currentPath.length - 1] : 'My Anki Decks'}
+          {currentPath.length > 0 ? currentPath[currentPath.length - 1] : t('decks.myAnkiDecks')}
         </h2>
         <button className="btn btn-secondary" onClick={() => navigate('/maker')}>
           <Plus className="w-4 h-4" /> {t('maker.newDeck')}
@@ -338,15 +338,15 @@ export function Decks() {
             <div className="flex items-center gap-3 mb-4 text-sm text-(--text-secondary) flex-wrap">
               <span className="flex items-center gap-1">
                 <Plus className="w-3.5 h-3.5 text-(--accent)" />
-                {deck.stats?.new_count ?? 0} new
+                {t('decks.newN', { n: deck.stats?.new_count ?? 0 })}
               </span>
               <span className="flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5 text-(--accent)" />
-                {deck.stats?.learn_count ?? 0} learning
+                {t('decks.learningN', { n: deck.stats?.learn_count ?? 0 })}
               </span>
               <span className="flex items-center gap-1">
                 <BookOpen className="w-3.5 h-3.5 text-(--accent)" />
-                {deck.stats?.review_count ?? 0} review
+                {t('decks.reviewN', { n: deck.stats?.review_count ?? 0 })}
               </span>
             </div>
 
@@ -393,12 +393,12 @@ export function Decks() {
       {/* Quizlet Decks section */}
       {currentPath.length === 0 && showQuizlet && (
         <div className="space-y-3">
-          <h2 className="text-xl font-bold">My Quizlet Decks</h2>
+          <h2 className="text-xl font-bold">{t('decks.myQuizletDecks')}</h2>
           {quizletDecks.length === 0 ? (
             <div className="card text-center text-(--text-secondary) py-6 text-sm">
-              No Quizlet decks yet —{' '}
+              {t('decks.noQuizletDecks')}{' '}
               <button className="hover-accent" onClick={() => navigate('/import')}>
-                import one
+                {t('decks.importOne')}
               </button>
             </div>
           ) : (
@@ -417,14 +417,14 @@ export function Decks() {
                         rel="noopener noreferrer"
                         onClick={e => e.stopPropagation()}
                         className="icon-btn"
-                        title="Open on Quizlet"
+                        title={t('decks.openOnQuizlet')}
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                       </a>
                     )}
                     <button
                       className="icon-btn"
-                      title="Rename"
+                      title={t('decks.rename')}
                       onClick={e => {
                         e.stopPropagation();
                         setQuizletRenameModal({ deck, newName: deck.title });
@@ -434,7 +434,7 @@ export function Decks() {
                     </button>
                     <button
                       className="icon-btn icon-btn-danger"
-                      title="Delete"
+                      title={t('decks.delete')}
                       onClick={e => {
                         e.stopPropagation();
                         setQuizletDeleteModal(deck);
@@ -454,19 +454,19 @@ export function Decks() {
                   </div>
 
                   <div className="flex items-center gap-3 text-sm text-(--text-secondary) mb-4 flex-wrap">
-                    <span className="flex items-center gap-1"><Layers className="w-3.5 h-3.5 text-(--accent)" />{deck.card_count} cards</span>
+                    <span className="flex items-center gap-1"><Layers className="w-3.5 h-3.5 text-(--accent)" />{t('decks.cards', { count: deck.card_count })}</span>
                     <span className="flex items-center gap-1">
                       <TrendingUp className="w-3.5 h-3.5 text-(--accent)" />
-                      {quizletStats[deck.id] ?? 0} today
+                      {t('decks.todayN', { n: quizletStats[deck.id] ?? 0 })}
                     </span>
                     <span className="flex items-center gap-1">
                       <Star className="w-3.5 h-3.5 fill-(--accent) text-(--accent)" />
-                      {deck.favorites_count ?? 0} favorited
+                      {t('decks.favoritedN', { n: deck.favorites_count ?? 0 })}
                     </span>
                   </div>
 
                   <button className="btn btn-primary mt-auto" onClick={e => { e.stopPropagation(); navigate(`/quizlet/${deck.id}/study`); }}>
-                    Study
+                    {t('nav.study')}
                   </button>
                 </div>
               ))}
@@ -489,7 +489,7 @@ export function Decks() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="card max-w-md w-full mx-4">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">Rename Quizlet Deck</h3>
+              <h3 className="text-lg font-semibold">{t('decks.renameQuizlet')}</h3>
               <button onClick={() => setQuizletRenameModal(null)} className="icon-btn">
                 <X className="w-5 h-5" />
               </button>
@@ -499,7 +499,7 @@ export function Decks() {
               value={quizletRenameModal.newName}
               onChange={(e) => setQuizletRenameModal({ ...quizletRenameModal, newName: e.target.value })}
               className="input w-full mb-4"
-              placeholder="Deck name"
+              placeholder={t('decks.deckName')}
               autoFocus
               onKeyDown={(e) => e.key === 'Enter' && handleQuizletRename()}
             />
@@ -520,13 +520,13 @@ export function Decks() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="card max-w-md w-full mx-4">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="text-lg font-semibold">Delete Quizlet Deck</h3>
+              <h3 className="text-lg font-semibold">{t('decks.deleteQuizlet')}</h3>
               <button onClick={() => setQuizletDeleteModal(null)} className="icon-btn">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <p className="text-(--text-secondary) mb-4">
-              Delete "<span className="text-white">{quizletDeleteModal.title}</span>"? This will remove all {quizletDeleteModal.card_count} cards.
+              <Trans i18nKey="decks.deleteQuizletBody" values={{ title: quizletDeleteModal.title, count: quizletDeleteModal.card_count }} components={{ b: <span className="text-white" /> }} />
             </p>
             <div className="flex gap-2 justify-end">
               <button onClick={() => setQuizletDeleteModal(null)} className="btn btn-secondary" disabled={actionLoading}>
