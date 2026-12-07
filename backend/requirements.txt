@@ -15,3 +15,4 @@ bcrypt==4.2.1
 invisible-playwright @ git+https://github.com/feder-cr/invisible_playwright.git@00ad6d702fcd22d87404a40f444009f6683013a8
 xvfbwrapper==0.2.23
 beautifulsoup4==4.12.3
+mcp==1.30.0

@@ -34,7 +34,8 @@ from database import (
     get_user_base_colors, set_user_base_colors, clear_user_base_colors,
     get_user,
 )
-from maker import image_data, is_simple_note
+from maker import is_simple_note
+from term_cards import basic_model as _basic_model, ensure_deck as _maker_ensure_deck, with_image as _maker_with_image
 from ankiweb_credentials import AnkiWebCredentials
 from anki_accounts import AnkiAccountManager
 import anki_server
@@ -2351,36 +2352,6 @@ class MakerNoteCreate(BaseModel):
 class MakerNoteUpdate(BaseModel):
     fields: dict[str, str]
     tags: list[str] = []
-
-
-async def _basic_model(client: AnkiConnectClient, reverse: bool = False) -> tuple[str, list[str]]:
-    """Anki's front/back note type and its field names. Collections made in another language call it
-    differently (Basis, Einfach, ...), so fall back to the first plain two-field type."""
-    models = await client.get_model_names()
-    wanted = "Basic (and reversed card)" if reverse else "Basic"
-    if wanted in models:
-        return wanted, await client.get_model_field_names(wanted)
-    plain = [m for m in models if not any(x in m.lower() for x in ("cloze", "occlusion", "type"))]
-    is_reversed = lambda m: any(x in m.lower() for x in ("revers", "omgekeerd", "umgekehrt", "invers"))
-    for m in sorted(plain, key=lambda m: (is_reversed(m) != reverse, len(m))):
-        fields = await client.get_model_field_names(m)
-        if len(fields) == 2:
-            return m, fields
-    raise HTTPException(status_code=400, detail="No note type with a front and back field found")
-
-
-async def _maker_ensure_deck(client: AnkiConnectClient, deck_name: str):
-    if deck_name not in await client.get_deck_names():
-        await client.create_deck(deck_name)
-
-
-async def _maker_with_image(client: AnkiConnectClient, text: str, data_url: Optional[str]) -> str:
-    image = image_data(data_url) if data_url else None
-    if not image:
-        return text
-    ext, payload = image
-    name = await client.store_media_file(f"ankibase_{hashlib.sha1(payload.encode()).hexdigest()[:16]}.{ext}", payload)
-    return f'{text}<img src="{name}">'
 
 
 @app.get("/api/maker/decks/{deck_name}")
