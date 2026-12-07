@@ -2220,10 +2220,27 @@ async def quizlet_list_decks(_: str = Depends(require_auth)):
 
 
 @app.get("/api/quizlet/decks/{deck_id}")
-async def quizlet_get_deck(deck_id: int, _: str = Depends(require_auth)):
+async def quizlet_get_deck(deck_id: int, client: AnkiConnectClient = Depends(get_anki_client), user: dict = Depends(require_auth)):
     deck = get_quizlet_deck(deck_id)
     if not deck:
         raise HTTPException(status_code=404, detail="Deck not found")
+    anki_id = anki_deck_id_of_anchor(deck_id)
+    if anki_id is not None:
+        import review
+        from urllib.parse import quote
+        from anki_cards import notes_to_cards
+        decks = await client.get_deck_names_and_ids()
+        name = next((n for n, did in decks.items() if did == anki_id), None)
+        if name is None:
+            raise HTTPException(status_code=404, detail="Anki deck not found")
+        escaped = name.replace("\\", "\\\\").replace('"', '\\"')
+        note_ids = await client.find_notes(f'"deck:{escaped}"')  # includes subdecks
+        deck["cards"] = notes_to_cards(await client.get_notes_info(note_ids)) if note_ids else []
+        deck["card_count"] = len(deck["cards"])
+        token = review.media_token(security.signing_key(), user["user_id"], (get_active_account() or {}).get("id", 0))
+        for c in deck["cards"]:
+            if c["image"]:
+                c["image"] = f"/api/media-file/{quote(c['image'], safe='')}?t={quote(token, safe='')}"
     return deck
 
 
@@ -2267,7 +2284,17 @@ class QuizletCardUpdateRequest(BaseModel):
 
 
 @app.patch("/api/quizlet/decks/{deck_id}/cards/{card_id}")
-async def quizlet_update_card(deck_id: int, card_id: int, request: QuizletCardUpdateRequest, _: str = Depends(require_auth)):
+async def quizlet_update_card(deck_id: int, card_id: int, request: QuizletCardUpdateRequest,
+                              client: AnkiConnectClient = Depends(get_anki_client), _: str = Depends(require_auth)):
+    if anki_deck_id_of_anchor(deck_id) is not None:
+        info = await client.get_notes_info([card_id])
+        if not info:
+            raise HTTPException(status_code=404, detail="Card not found")
+        by_order = sorted(info[0]["fields"].items(), key=lambda kv: kv[1]["order"])
+        if len(by_order) < 2:
+            raise HTTPException(status_code=400, detail="Note has fewer than two fields")
+        await client.update_note_fields(card_id, {by_order[0][0]: request.front, by_order[1][0]: request.back})
+        return {"success": True}
     if not update_quizlet_card(card_id, deck_id, request.front, request.back, request.image):
         raise HTTPException(status_code=404, detail="Card not found")
     return {"success": True}
