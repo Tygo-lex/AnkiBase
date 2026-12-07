@@ -1,10 +1,11 @@
-from fastapi import FastAPI, HTTPException, Depends, Request, Response, UploadFile, File
+from fastapi import FastAPI, HTTPException, Depends, Request, Response, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from typing import Optional
 import re
+import json
 import secrets
 import hashlib
 import os
@@ -42,6 +43,7 @@ import anki_server
 import sync_server
 import updater
 import ai_link
+import ai_chat
 
 app = FastAPI(title="AnkiBase", version="1.0.0")
 
@@ -732,6 +734,39 @@ async def ai_unlink(provider: str, user: dict = Depends(require_auth)):
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     return {"success": True}
+
+
+@app.post("/api/ai/chat")
+async def ai_chat_send(provider: str = Form(...), message: str = Form(...), conversation_id: Optional[str] = Form(None),
+                       files: list[UploadFile] = File(default=[]), user: dict = Depends(require_auth)):
+    """One chat message to the user's own Claude or Codex; answers as server-sent events (`data: {json}`)."""
+    if provider not in ai_link.PROVIDERS:
+        raise HTTPException(status_code=400, detail="Unknown provider")
+    if not ai_link.links(user["user_id"])[provider]:
+        raise HTTPException(status_code=400, detail="That account isn't linked yet")
+    if not os.getenv("MCP_TOKEN"):
+        raise HTTPException(status_code=503, detail="The MCP server isn't set up (MCP_TOKEN is missing)")
+    if not message.strip() and not files:
+        raise HTTPException(status_code=400, detail="Empty message")
+    if len(files) > ai_chat.MAX_FILES:
+        raise HTTPException(status_code=400, detail=f"At most {ai_chat.MAX_FILES} files")
+    conversation_id = conversation_id or ai_chat.new_conversation_id()
+    try:
+        folder = ai_chat.workdir(user["user_id"], conversation_id)
+        names = []
+        for f in files:
+            data = await f.read(ai_chat.MAX_FILE_BYTES + 1)
+            if len(data) > ai_chat.MAX_FILE_BYTES:
+                raise HTTPException(status_code=413, detail=f"{f.filename} is too large")
+            names.append(ai_chat.save_upload(folder, f.filename or "", data))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    async def events():
+        async for event in ai_chat.stream_chat(user["user_id"], provider, message, conversation_id, names):
+            yield f"data: {json.dumps(event)}\n\n"
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 # Anki client factory
