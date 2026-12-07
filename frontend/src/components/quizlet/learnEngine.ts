@@ -13,13 +13,20 @@
  *  - State is plain JSON so it can be saved server-side and resumed later.
  */
 
+import i18n from 'i18next';
 import type { AnswerWith, Grading } from './shared';
 
 export type QType = 'flashcard' | 'tf' | 'mc' | 'written';
 export type Goal = 'memorize' | 'cram';
 export type Level = 0 | 1 | 2 | 3; // new, seen (missed), familiar, mastered
 
-export const LEVEL_LABEL: Record<Level, string> = { 0: 'Not studied', 1: 'Still learning', 2: 'Familiar', 3: 'Mastered' };
+/** Getters, so the label follows the current language. */
+export const LEVEL_LABEL: Record<Level, string> = {
+  get 0() { return i18n.t('quizlet.level.notStudied'); },
+  get 1() { return i18n.t('quizlet.level.stillLearning'); },
+  get 2() { return i18n.t('quizlet.level.familiar'); },
+  get 3() { return i18n.t('quizlet.level.mastered'); },
+};
 
 export interface LearnSettings {
   goal: Goal;

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Check, X, RotateCcw, Clock } from 'lucide-react';
 import TestIcon from '../../assets/icons/brand-test.svg?react';
 import { quizlet, studySessions, type QuizletCard } from '../../api';
@@ -11,7 +12,7 @@ import { AccentBar, Html, Segmented, Stepper, Toggle } from './ui';
 
 type Kind = 'tf' | 'mc' | 'matching' | 'written';
 
-const KIND_LABEL: Record<Kind, string> = { tf: 'True / False', mc: 'Multiple choice', matching: 'Matching', written: 'Written' };
+const KIND_LABEL_KEY: Record<Kind, string> = { tf: 'quizlet.test.kind.tf', mc: 'quizlet.test.kind.mc', matching: 'quizlet.test.kind.matching', written: 'quizlet.test.kind.written' };
 const KIND_ORDER: Kind[] = ['tf', 'mc', 'matching', 'written'];
 const MATCH_GROUP = 5;
 
@@ -112,6 +113,7 @@ export interface TestModeProps {
 }
 
 export function TestMode({ deckId, title, cards, favorites, onReviewed, onOpenMode }: TestModeProps) {
+  const { t } = useTranslation();
   const [cfg, setCfg] = useState<TestConfig>({
     count: Math.min(20, cards.length),
     answerWith: 'definition',
@@ -244,9 +246,9 @@ export function TestMode({ deckId, title, cards, favorites, onReviewed, onOpenMo
       <div ref={topRef} className="card space-y-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs text-(--text-secondary) uppercase tracking-wider font-semibold">Practice test</p>
-            <h2 className="text-2xl font-bold mt-1">Set up your test</h2>
-            {onlyIds && <p className="text-sm text-(--accent) mt-1">Missed terms only ({onlyIds.length}) · <button className="hover-underline" onClick={() => setOnlyIds(null)}>use whole set</button></p>}
+            <p className="text-xs text-(--text-secondary) uppercase tracking-wider font-semibold">{t('quizlet.test.practiceTest')}</p>
+            <h2 className="text-2xl font-bold mt-1">{t('quizlet.test.setUp')}</h2>
+            {onlyIds && <p className="text-sm text-(--accent) mt-1">{t('quizlet.test.missedOnly', { count: onlyIds.length })} <button className="hover-underline" onClick={() => setOnlyIds(null)}>{t('quizlet.test.useWholeSet')}</button></p>}
           </div>
           <TestIcon className="w-10 h-10 shrink-0" style={{ color: 'rgba(var(--accent-rgb), 0.5)' }} />
         </div>
@@ -254,43 +256,43 @@ export function TestMode({ deckId, title, cards, favorites, onReviewed, onOpenMo
         <div className="divide-y divide-white/8">
           {!onlyIds && (
             <div className="py-4 flex items-center justify-between gap-4">
-              <p className="text-sm font-medium">Questions <span className="text-(--text-secondary) font-normal">(max {max})</span></p>
+              <p className="text-sm font-medium">{t('quizlet.test.questions')} <span className="text-(--text-secondary) font-normal">{t('quizlet.test.maxQuestions', { max })}</span></p>
               <Stepper value={Math.min(cfg.count, max)} min={1} max={max} onChange={v => setCfg(c => ({ ...c, count: v }))} />
             </div>
           )}
           <div className="py-4 flex items-center justify-between gap-4">
-            <p className="text-sm font-medium">Answer with</p>
+            <p className="text-sm font-medium">{t('quizlet.test.answerWith')}</p>
             <Segmented value={cfg.answerWith} onChange={v => setCfg(c => ({ ...c, answerWith: v }))}
-              options={[{ value: 'definition', label: 'Definition' }, { value: 'term', label: 'Term' }, { value: 'both', label: 'Both' }]} />
+              options={[{ value: 'definition', label: t('quizlet.test.definition') }, { value: 'term', label: t('quizlet.test.term') }, { value: 'both', label: t('quizlet.test.both') }]} />
           </div>
           {KIND_ORDER.map(k => (
             <div key={k} className="py-4 flex items-center justify-between gap-4">
-              <p className="text-sm font-medium">{KIND_LABEL[k]}</p>
+              <p className="text-sm font-medium">{t(KIND_LABEL_KEY[k])}</p>
               <Toggle on={cfg.kinds[k]} disabled={(cfg.kinds[k] && enabled.length === 1) || (k !== 'written' && cards.length < 2)}
                 onChange={v => setCfg(c => ({ ...c, kinds: { ...c.kinds, [k]: v } }))} />
             </div>
           ))}
           <div className="py-4 flex items-center justify-between gap-4">
             <div>
-              <p className="text-sm font-medium">Instant feedback</p>
-              <p className="text-xs text-(--text-secondary)">See if you’re right as you answer</p>
+              <p className="text-sm font-medium">{t('quizlet.test.instantFeedback')}</p>
+              <p className="text-xs text-(--text-secondary)">{t('quizlet.test.instantFeedbackHint')}</p>
             </div>
             <Toggle on={cfg.instant} onChange={v => setCfg(c => ({ ...c, instant: v }))} />
           </div>
           <div className="py-4 flex items-center justify-between gap-4">
-            <p className="text-sm font-medium">Written grading</p>
+            <p className="text-sm font-medium">{t('quizlet.test.writtenGrading')}</p>
             <Segmented value={cfg.grading} onChange={v => setCfg(c => ({ ...c, grading: v }))}
-              options={[{ value: 'relaxed', label: 'Relaxed' }, { value: 'moderate', label: 'Moderate' }, { value: 'strict', label: 'Strict' }]} />
+              options={[{ value: 'relaxed', label: t('quizlet.test.relaxed') }, { value: 'moderate', label: t('quizlet.test.moderate') }, { value: 'strict', label: t('quizlet.test.strict') }]} />
           </div>
           {!onlyIds && (
             <div className="py-4 flex items-center justify-between gap-4">
-              <p className={`text-sm font-medium ${favorites.size ? '' : 'text-(--text-secondary)'}`}>Starred terms only</p>
+              <p className={`text-sm font-medium ${favorites.size ? '' : 'text-(--text-secondary)'}`}>{t('quizlet.test.starredOnly')}</p>
               <Toggle on={cfg.starredOnly} disabled={!favorites.size} onChange={v => setCfg(c => ({ ...c, starredOnly: v }))} />
             </div>
           )}
         </div>
 
-        <button onClick={() => begin()} disabled={!scope.length} className="btn btn-primary w-full">Start test</button>
+        <button onClick={() => begin()} disabled={!scope.length} className="btn btn-primary w-full">{t('quizlet.test.start')}</button>
       </div>
     );
   }
@@ -315,10 +317,10 @@ export function TestMode({ deckId, title, cards, favorites, onReviewed, onOpenMo
           <div className="flex items-center gap-6 flex-wrap">
             <ScoreRing pct={pct} />
             <div className="flex-1 min-w-48 space-y-1">
-              <h2 className="text-2xl font-bold">{pct === 100 ? 'Perfect score!' : pct >= 80 ? 'You’re doing great!' : pct >= 60 ? 'Nice work — keep going.' : 'Keep practicing — you’ll get there.'}</h2>
+              <h2 className="text-2xl font-bold">{pct === 100 ? t('quizlet.test.perfectScore') : pct >= 80 ? t('quizlet.test.doingGreat') : pct >= 60 ? t('quizlet.test.niceWork') : t('quizlet.test.keepPracticing')}</h2>
               <p className="text-sm text-(--text-secondary) flex items-center gap-4">
-                <span className="text-green-400 flex items-center gap-1"><Check className="w-4 h-4" /> {score} correct</span>
-                <span className="text-red-400 flex items-center gap-1"><X className="w-4 h-4" /> {total - score} incorrect</span>
+                <span className="text-green-400 flex items-center gap-1"><Check className="w-4 h-4" /> {t('quizlet.test.correctCount', { count: score })}</span>
+                <span className="text-red-400 flex items-center gap-1"><X className="w-4 h-4" /> {t('quizlet.test.incorrectCount', { count: total - score })}</span>
                 <span className="flex items-center gap-1"><Clock className="w-4 h-4" /> {formatTime(elapsed)}</span>
               </p>
             </div>
@@ -326,15 +328,15 @@ export function TestMode({ deckId, title, cards, favorites, onReviewed, onOpenMo
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {score < total && (
               <button className="btn btn-primary" onClick={() => { const ids = missedIds(); setOnlyIds(ids); begin(ids); }}>
-                Retest {total - score} missed
+                {t('quizlet.test.retestMissed', { count: total - score })}
               </button>
             )}
             <button className={`btn ${score < total ? 'btn-secondary' : 'btn-primary'} flex items-center justify-center gap-2`} onClick={() => begin()}>
-              <RotateCcw className="w-4 h-4" /> New test
+              <RotateCcw className="w-4 h-4" /> {t('quizlet.test.newTest')}
             </button>
-            <button className="btn btn-secondary" onClick={() => onOpenMode('learn')}>Study with Learn</button>
+            <button className="btn btn-secondary" onClick={() => onOpenMode('learn')}>{t('quizlet.test.studyWithLearn')}</button>
           </div>
-          <button className="text-sm text-(--accent) hover-underline" onClick={() => { setOnlyIds(null); setPhase('setup'); }}>Change test settings</button>
+          <button className="text-sm text-(--accent) hover-underline" onClick={() => { setOnlyIds(null); setPhase('setup'); }}>{t('quizlet.test.changeSettings')}</button>
         </div>
       ) : (
         <div className="sticky top-0 z-20 -mx-1 px-1 py-2 bg-(--bg-primary)/90 backdrop-blur">
@@ -342,12 +344,12 @@ export function TestMode({ deckId, title, cards, favorites, onReviewed, onOpenMo
             <div className="flex-1 h-1.5 bg-(--bg-tertiary) rounded-full overflow-hidden">
               <div className="h-full bg-(--accent) transition-all" style={{ width: `${(answeredCount / Math.max(questions.length, 1)) * 100}%` }} />
             </div>
-            <span className="text-xs text-(--text-secondary) tabular-nums">{answeredCount}/{questions.length} answered</span>
-            <button onClick={exitTest} className="text-xs text-(--text-secondary) hover-accent">Exit</button>
+            <span className="text-xs text-(--text-secondary) tabular-nums">{t('quizlet.test.answeredProgress', { answered: answeredCount, total: questions.length })}</span>
+            <button onClick={exitTest} className="text-xs text-(--text-secondary) hover-accent">{t('quizlet.test.exit')}</button>
           </div>
           {resumed && (
             <p className="text-xs text-(--text-secondary) mt-1.5">
-              Picked up where you left off · <button className="text-(--accent) hover-underline" onClick={exitTest}>discard this test</button>
+              {t('quizlet.test.pickedUp')} <button className="text-(--accent) hover-underline" onClick={exitTest}>{t('quizlet.test.discard')}</button>
             </p>
           )}
         </div>
@@ -359,8 +361,8 @@ export function TestMode({ deckId, title, cards, favorites, onReviewed, onOpenMo
         return (
           <div key={`${testId}-${i}`} className={`card space-y-4 ${ok === true ? 'ring-1 ring-green-500/40' : ok === false ? 'ring-1 ring-red-500/40' : ''}`}>
             <div className="flex items-center justify-between text-xs text-(--text-secondary)">
-              <span className="uppercase tracking-wide">{KIND_LABEL[q.kind]}</span>
-              <span className="tabular-nums">{i + 1} of {questions.length}</span>
+              <span className="uppercase tracking-wide">{t(KIND_LABEL_KEY[q.kind])}</span>
+              <span className="tabular-nums">{t('quizlet.test.questionOf', { current: i + 1, total: questions.length })}</span>
             </div>
             {q.kind === 'matching'
               ? <MatchingQ q={q} a={a?.kind === 'matching' ? a.value : {}} byId={byId} reveal={reveal(i)} locked={!!locked(i)}
@@ -375,13 +377,13 @@ export function TestMode({ deckId, title, cards, favorites, onReviewed, onOpenMo
 
       {!results && (
         <div className="card space-y-3 text-center">
-          <p className="text-sm text-(--text-secondary)">{answeredCount === questions.length ? 'All done! Ready to see your results?' : `${questions.length - answeredCount} questions unanswered`}</p>
+          <p className="text-sm text-(--text-secondary)">{answeredCount === questions.length ? t('quizlet.test.allDone') : t('quizlet.test.unanswered', { count: questions.length - answeredCount })}</p>
           {confirmSubmit
             ? <div className="flex gap-2 justify-center">
-                <button className="btn btn-secondary" onClick={() => setConfirmSubmit(false)}>Keep going</button>
-                <button className="btn btn-primary" onClick={submit}>Submit anyway</button>
+                <button className="btn btn-secondary" onClick={() => setConfirmSubmit(false)}>{t('quizlet.test.keepGoing')}</button>
+                <button className="btn btn-primary" onClick={submit}>{t('quizlet.test.submitAnyway')}</button>
               </div>
-            : <button className="btn btn-primary w-full" onClick={submit}>Submit test</button>}
+            : <button className="btn btn-primary w-full" onClick={submit}>{t('quizlet.test.submit')}</button>}
         </div>
       )}
     </div>
@@ -407,6 +409,7 @@ function SingleQ({ q, a, byId, reveal, locked, grading, showAccents, overridden,
   grading: Grading; showAccents: boolean; overridden: boolean; canOverride: boolean; onOverride: () => void;
   onChange: (a: A) => void; instant: boolean;
 }) {
+  const { t } = useTranslation();
   const card = byId.get(q.id)!;
   const correct = answerOf(card, q.side);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -427,11 +430,11 @@ function SingleQ({ q, a, byId, reveal, locked, grading, showAccents, overridden,
             {[true, false].map(v => (
               <button key={String(v)} disabled={locked} onClick={() => onChange({ kind: 'tf', value: v })}
                 className={`rounded-xl p-3 text-sm font-semibold transition-all ${opt(a?.kind === 'tf' && a.value === v, v === q.isTrue)}`}>
-                {v ? 'True' : 'False'}
+                {v ? t('quizlet.test.true') : t('quizlet.test.false')}
               </button>
             ))}
           </div>
-          {reveal && !q.isTrue && <p className="text-sm text-(--text-secondary)">Correct match: <Html html={correct} className="inline text-white font-semibold" /></p>}
+          {reveal && !q.isTrue && <p className="text-sm text-(--text-secondary)">{t('quizlet.test.correctMatch')} <Html html={correct} className="inline text-white font-semibold" /></p>}
         </>
       )}
       {q.kind === 'mc' && (
@@ -447,11 +450,11 @@ function SingleQ({ q, a, byId, reveal, locked, grading, showAccents, overridden,
       {q.kind === 'written' && (
         <div className="space-y-2">
           <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (instant && draft.trim()) onChange({ kind: 'written', value: draft, checked: true }); }}>
-            <input ref={inputRef} type="text" value={draft} disabled={locked} placeholder="Type the answer"
+            <input ref={inputRef} type="text" value={draft} disabled={locked} placeholder={t('quizlet.test.typeAnswer')}
               autoComplete="off" spellCheck={false}
               onChange={e => { setDraft(e.target.value); if (!instant) onChange({ kind: 'written', value: e.target.value }); }}
               className="input flex-1 py-2.5" />
-            {instant && !locked && <button type="submit" disabled={!draft.trim()} className="btn btn-primary disabled:opacity-40">Check</button>}
+            {instant && !locked && <button type="submit" disabled={!draft.trim()} className="btn btn-primary disabled:opacity-40">{t('quizlet.test.check')}</button>}
           </form>
           {showAccents && !locked && <AccentBar inputRef={inputRef} onInsert={v => { setDraft(v); if (!instant) onChange({ kind: 'written', value: v }); }} />}
           {reveal && (() => {
@@ -460,11 +463,11 @@ function SingleQ({ q, a, byId, reveal, locked, grading, showAccents, overridden,
             return (
               <div className={`rounded-lg p-3 text-sm ${right ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
                 {right
-                  ? <p className="text-green-400 font-medium">{overridden ? 'Marked correct' : g.note ? 'Correct — exact answer: ' : 'Correct'}{!overridden && g.note && <Html html={correct} className="inline text-white" />}</p>
+                  ? <p className="text-green-400 font-medium">{overridden ? t('quizlet.test.markedCorrect') : g.note ? `${t('quizlet.test.correctExact')} ` : t('quizlet.test.correct')}{!overridden && g.note && <Html html={correct} className="inline text-white" />}</p>
                   : <>
-                      <p className="text-(--text-secondary) text-xs">Correct answer</p>
+                      <p className="text-(--text-secondary) text-xs">{t('quizlet.test.correctAnswer')}</p>
                       <Html html={correct} className="font-semibold" />
-                      {canOverride && <button onClick={onOverride} className="text-xs text-(--accent) hover-underline mt-2">Override: I was correct</button>}
+                      {canOverride && <button onClick={onOverride} className="text-xs text-(--accent) hover-underline mt-2">{t('quizlet.test.override')}</button>}
                     </>}
               </div>
             );
@@ -479,6 +482,7 @@ function MatchingQ({ q, a, byId, reveal, locked, onChange }: {
   q: Extract<Q, { kind: 'matching' }>; a: Record<number, number>; byId: Map<number, QuizletCard>;
   reveal: boolean; locked: boolean; onChange: (v: Record<number, number>) => void;
 }) {
+  const { t } = useTranslation();
   const [active, setActive] = useState<number | null>(null);
   const letter = (id: number) => String.fromCharCode(65 + q.answers.indexOf(id));
   const usedBy = (ansId: number) => Object.entries(a).find(([, v]) => v === ansId)?.[0];
@@ -494,7 +498,7 @@ function MatchingQ({ q, a, byId, reveal, locked, onChange }: {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-(--text-secondary)">Select a prompt, then the {q.side === 'definition' ? 'definition' : 'term'} that matches it.</p>
+      <p className="text-sm text-(--text-secondary)">{q.side === 'definition' ? t('quizlet.test.selectDefinition') : t('quizlet.test.selectTerm')}</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="space-y-2">
           {q.ids.map(id => {
@@ -509,7 +513,7 @@ function MatchingQ({ q, a, byId, reveal, locked, onChange }: {
                 </span>
                 <div className="min-w-0">
                   <Html html={promptOf(byId.get(id)!, q.side)} className="font-medium" />
-                  {reveal && !right && <p className="text-xs text-(--text-secondary) mt-1">Answer: {letter(id)}</p>}
+                  {reveal && !right && <p className="text-xs text-(--text-secondary) mt-1">{t('quizlet.test.answerLetter', { letter: letter(id) })}</p>}
                 </div>
               </button>
             );
@@ -530,7 +534,7 @@ function MatchingQ({ q, a, byId, reveal, locked, onChange }: {
         </div>
       </div>
       {!reveal && Object.keys(a).length > 0 && !locked && (
-        <button className="text-xs text-(--text-secondary) hover-accent" onClick={() => onChange({})}>Clear matches</button>
+        <button className="text-xs text-(--text-secondary) hover-accent" onClick={() => onChange({})}>{t('quizlet.test.clearMatches')}</button>
       )}
     </div>
   );

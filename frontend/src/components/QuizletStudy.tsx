@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { sanitizeHtml } from '../sanitize';
 import { createPortal } from 'react-dom';
 import confetti from 'canvas-confetti';
@@ -26,6 +27,7 @@ import { BlocksMode } from './quizlet/BlocksMode';
 const PALETTE = ['#f87171','#fb923c','#fbbf24','#4ade80','#60a5fa','#c084fc','#f472b6','#ffffff'];
 
 function FormatToolbar() {
+  const { t } = useTranslation();
   const exec = (cmd: string, val?: string) => document.execCommand(cmd, false, val);
   return (
     <div className="flex items-center gap-1 mb-1.5 flex-wrap">
@@ -43,7 +45,7 @@ function FormatToolbar() {
       ))}
       <div className="w-px h-5 bg-(--bg-tertiary) mx-0.5" />
       <button onMouseDown={e => { e.preventDefault(); exec('removeFormat'); }}
-        className="px-2 h-7 rounded bg-(--bg-tertiary) hover-bg-accent transition-colors text-xs text-(--text-secondary)">Clear</button>
+        className="px-2 h-7 rounded bg-(--bg-tertiary) hover-bg-accent transition-colors text-xs text-(--text-secondary)">{t('quizlet.clear')}</button>
     </div>
   );
 }
@@ -79,6 +81,7 @@ interface EndScreenProps {
 }
 
 function EndScreen({ title, total, known, unknown, onRestart, onRestartUnknown, onBack, onMode }: EndScreenProps) {
+  const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -95,15 +98,15 @@ function EndScreen({ title, total, known, unknown, onRestart, onRestartUnknown, 
   const unknownCount = unknown.size;
   const leftCount = Math.max(0, total - knownCount - unknownCount);
   const percent = total > 0 ? Math.round((knownCount / total) * 100) : 0;
-  const msg = percent === 100 ? "Perfect! You know them all!"
-    : percent >= 80 ? "Impressive! Just a bit more to go!"
-    : percent >= 60 ? "Good progress! Keep it up!"
-    : "Keep practicing — you're getting there!";
+  const msg = percent === 100 ? t('quizlet.perfect')
+    : percent >= 80 ? t('quizlet.impressive')
+    : percent >= 60 ? t('quizlet.goodProgress')
+    : t('quizlet.keepPracticing');
 
   return (
     <div className="max-w-3xl mx-auto space-y-6 pb-8">
       <button onClick={onBack} className="flex items-center gap-2 text-(--text-secondary) hover-accent text-sm">
-        <ArrowLeft className="w-4 h-4" /> Back to Decks
+        <ArrowLeft className="w-4 h-4" /> {t('quizlet.backToDecks')}
       </button>
       <h1 className="text-2xl font-bold">{title}</h1>
       <ModeGrid onModeClick={onMode} />
@@ -113,14 +116,14 @@ function EndScreen({ title, total, known, unknown, onRestart, onRestartUnknown, 
           <h2 className="text-2xl font-bold mb-6">{msg}</h2>
           <div className="flex flex-col sm:flex-row gap-8">
             <div className="flex-1">
-              <p className="text-sm text-(--text-secondary) font-medium mb-4">How you're doing</p>
+              <p className="text-sm text-(--text-secondary) font-medium mb-4">{t('quizlet.howYoureDoing')}</p>
               <div className="flex items-center gap-6">
                 <DonutChart percent={percent} />
                 <div className="space-y-2 flex-1">
                   {[
-                    { label: 'Know', count: knownCount, color: 'bg-green-500' },
-                    { label: 'Still learning', count: unknownCount, color: 'bg-orange-500' },
-                    ...(leftCount > 0 ? [{ label: 'Terms left', count: leftCount, color: 'bg-(--bg-tertiary)' }] : []),
+                    { label: t('quizlet.know'), count: knownCount, color: 'bg-green-500' },
+                    { label: t('quizlet.stillLearning'), count: unknownCount, color: 'bg-orange-500' },
+                    ...(leftCount > 0 ? [{ label: t('quizlet.termsLeft'), count: leftCount, color: 'bg-(--bg-tertiary)' }] : []),
                   ].map(({ label, count, color }) => (
                     <div key={label}>
                       <div className="flex justify-between text-sm mb-1">
@@ -139,18 +142,18 @@ function EndScreen({ title, total, known, unknown, onRestart, onRestartUnknown, 
               </div>
             </div>
             <div className="flex-1">
-              <p className="text-sm text-(--text-secondary) font-medium mb-4">Next steps</p>
+              <p className="text-sm text-(--text-secondary) font-medium mb-4">{t('quizlet.nextSteps')}</p>
               <div className="space-y-3">
                 <button className="btn btn-primary w-full flex items-center justify-center gap-2" onClick={() => onMode('learn')}>
-                  <BookOpen className="w-4 h-4" /> Practice with questions
+                  <BookOpen className="w-4 h-4" /> {t('quizlet.practiceWithQuestions')}
                 </button>
                 {unknownCount > 0 && (
                   <button className="btn btn-secondary w-full" onClick={onRestartUnknown}>
-                    Focus on {unknownCount} still learning
+                    {t('quizlet.focusOnLearning', { count: unknownCount })}
                   </button>
                 )}
                 <button className="text-sm text-(--accent) hover-underline w-full text-center" onClick={onRestart}>
-                  Restart Flashcards
+                  {t('quizlet.restartFlashcards')}
                 </button>
               </div>
             </div>
@@ -163,6 +166,7 @@ function EndScreen({ title, total, known, unknown, onRestart, onRestartUnknown, 
 
 
 export function QuizletStudy() {
+  const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const deckId = Number(id);
@@ -297,12 +301,12 @@ export function QuizletStudy() {
     };
     fcSession.save({
       title,
-      detail: trackProgress ? `${known.size} known · ${unknown.size} still learning` : `Card ${index + 1} of ${queue.length}`,
+      detail: trackProgress ? t('quizlet.sessionDetailTracked', { known: known.size, unknown: unknown.size }) : t('quizlet.sessionDetailCard', { current: index + 1, total: queue.length }),
       progress_done: trackProgress ? known.size + unknown.size : index + 1,
       progress_total: queue.length,
       state,
     });
-  }, [loading, title, queue, index, known, unknown, trackProgress, isShuffled, frontSide, studyStarredOnly, sessionDone, fcSession]);
+  }, [loading, title, queue, index, known, unknown, trackProgress, isShuffled, frontSide, studyStarredOnly, sessionDone, fcSession, t]);
 
   const advance = useCallback((nextIndex: number) => {
     setSlideDir(nextIndex >= prevIndexRef.current ? 'right' : 'left');
@@ -675,7 +679,7 @@ export function QuizletStudy() {
     const text = showingTerm ? current?.front : current?.back;
     const hasImage = showingTerm && !!current?.image && !brokenImages.has(current.id);
     const hintTarget = swapped ? (current?.front ?? '') : (current?.back ?? '');
-    const backLabel = swapped ? 'Term' : 'Definition';
+    const backLabel = swapped ? t('quizlet.term') : t('quizlet.definition');
     return (
       <div className="flex flex-col h-full">
         {/* Top bar */}
@@ -688,16 +692,16 @@ export function QuizletStudy() {
               <Lightbulb className="w-3.5 h-3.5 mt-0.5 shrink-0" />
               {hintShown
                 ? <span className="leading-snug">{generateHint(hintTarget)}</span>
-                : 'Get a hint'}
+                : t('quizlet.getHint')}
             </button>
           ) : (
             <span className="text-xs text-(--text-secondary) uppercase tracking-wide">{backLabel}</span>
           )}
           <div className="flex items-center gap-1">
-            <button className="p-1 transition-colors" onClick={e => { e.stopPropagation(); current && openEdit(current); }} title="Edit (E)">
+            <button className="p-1 transition-colors" onClick={e => { e.stopPropagation(); current && openEdit(current); }} title={t('quizlet.editE')}>
               <Pencil className="w-4 h-4 text-(--text-secondary) hover:text-(--accent) transition-colors" />
             </button>
-            <button className="p-1 transition-colors" onClick={e => current && toggleFavorite(current.id, e)} title="Favorite (S)">
+            <button className="p-1 transition-colors" onClick={e => current && toggleFavorite(current.id, e)} title={t('quizlet.favoriteS')}>
               <Star className={`w-4 h-4 transition-colors ${isFaved ? 'fill-(--accent) text-(--accent)' : 'text-(--text-secondary) hover:text-(--accent)'}`} />
             </button>
           </div>
@@ -728,14 +732,14 @@ export function QuizletStudy() {
   return (
     <div className="max-w-3xl mx-auto space-y-4 pb-8">
       <button onClick={() => navigate(ankiDeck ? `/anki/${ankiDeck}/study` : '/')} className="flex items-center gap-2 text-(--text-secondary) hover-accent text-sm">
-        <ArrowLeft className="w-4 h-4" /> Back to Decks
+        <ArrowLeft className="w-4 h-4" /> {t('quizlet.backToDecks')}
       </button>
 
       <div>
         <h1 className="text-2xl font-bold">{title}</h1>
         <div className="flex items-center gap-5 mt-1 text-sm text-(--text-secondary)">
-          <span className="flex items-center gap-1.5"><TrendingUp className="w-3.5 h-3.5 text-(--accent)" />{studiedToday} studied today</span>
-          <span className="flex items-center gap-1.5"><Star className="w-3.5 h-3.5 fill-(--accent) text-(--accent)" />{favorites.size} favorited</span>
+          <span className="flex items-center gap-1.5"><TrendingUp className="w-3.5 h-3.5 text-(--accent)" />{t('quizlet.studiedToday', { count: studiedToday })}</span>
+          <span className="flex items-center gap-1.5"><Star className="w-3.5 h-3.5 fill-(--accent) text-(--accent)" />{t('quizlet.favorited', { count: favorites.size })}</span>
         </div>
       </div>
 
@@ -777,14 +781,14 @@ export function QuizletStudy() {
                     className={`relative z-10 text-4xl font-bold ${dragX > 0 ? 'text-green-400' : 'text-orange-400'}`}
                     style={{ opacity: Math.min(Math.abs(dragX) / SWIPE_THRESHOLD, 1) }}
                   >
-                    {dragX > 0 ? 'Got it!' : 'Still learning'}
+                    {dragX > 0 ? t('quizlet.gotIt') : t('quizlet.stillLearning')}
                   </span>
                 </div>
               )}
               {feedback && (
                 <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
                   <span className={`text-4xl font-bold ${feedback === 'unknown' ? 'text-orange-400' : 'text-green-400'}`}>
-                    {feedback === 'unknown' ? 'Still learning' : 'Got it!'}
+                    {feedback === 'unknown' ? t('quizlet.stillLearning') : t('quizlet.gotIt')}
                   </span>
                 </div>
               )}
@@ -830,28 +834,28 @@ export function QuizletStudy() {
               children sit directly in the parent flex as order-1 and order-3. */}
           <div className="flex items-center justify-between sm:contents">
             <div className="flex items-center gap-2 text-sm shrink-0 sm:order-1">
-              <button onClick={toggleTrackProgress} className={`transition-colors ${trackProgress ? 'text-(--accent)' : 'text-(--text-secondary) hover:text-white'}`}>Track progress</button>
+              <button onClick={toggleTrackProgress} className={`transition-colors ${trackProgress ? 'text-(--accent)' : 'text-(--text-secondary) hover:text-white'}`}>{t('quizlet.trackProgress')}</button>
               <Toggle on={trackProgress} onChange={() => toggleTrackProgress()} />
             </div>
             <div className="flex items-center gap-1 shrink-0 sm:order-3">
               {trackProgress ? (
                 <button className={`icon-btn ${history.length === 0 ? 'opacity-30 cursor-not-allowed' : ''}`}
-                  onClick={undoLast} disabled={history.length === 0} title="Undo">
+                  onClick={undoLast} disabled={history.length === 0} title={t('quizlet.undo')}>
                   <Undo2 className="w-4 h-4" />
                 </button>
               ) : (
                 <button className={`icon-btn ${isAutoplay ? 'text-(--accent)' : ''}`}
-                  onClick={() => setIsAutoplay(a => !a)} title={isAutoplay ? 'Stop' : 'Autoplay'}>
+                  onClick={() => setIsAutoplay(a => !a)} title={isAutoplay ? t('quizlet.stop') : t('quizlet.autoplay')}>
                   <Play className={`w-4 h-4 ${isAutoplay ? 'fill-current' : ''}`} />
                 </button>
               )}
-              <button className={`icon-btn ${isShuffled ? 'text-(--accent)' : ''}`} onClick={toggleShuffle} title={isShuffled ? 'Unshuffle' : 'Shuffle'}>
+              <button className={`icon-btn ${isShuffled ? 'text-(--accent)' : ''}`} onClick={toggleShuffle} title={isShuffled ? t('quizlet.unshuffle') : t('quizlet.shuffle')}>
                 <Shuffle className="w-4 h-4" />
               </button>
-              <button className="icon-btn" title="Options" onClick={() => setShowOptions(true)}>
+              <button className="icon-btn" title={t('quizlet.options')} onClick={() => setShowOptions(true)}>
                 <Settings className="w-4 h-4" />
               </button>
-              <button className="icon-btn" title="Fullscreen (coming soon)">
+              <button className="icon-btn" title={t('quizlet.fullscreenSoon')}>
                 <Maximize2 className="w-4 h-4" />
               </button>
             </div>
@@ -906,17 +910,17 @@ export function QuizletStudy() {
           <div className="space-y-3 pt-4">
             {/* Title row: big title left, filter count right */}
             <div className="flex items-baseline justify-between gap-3">
-              <h2 className="text-xl font-bold">Terms in this set ({cards.length})</h2>
+              <h2 className="text-xl font-bold">{t('quizlet.termsInSet', { count: cards.length })}</h2>
               {listFilter === 'learning' ? (
-                <span className="text-sm font-semibold text-orange-400 shrink-0">{learningCount} still learning</span>
+                <span className="text-sm font-semibold text-orange-400 shrink-0">{t('quizlet.learningCount', { count: learningCount })}</span>
               ) : listFilter === 'mastered' ? (
-                <span className="text-sm font-semibold text-green-400 shrink-0">{masteredCount} mastered</span>
+                <span className="text-sm font-semibold text-green-400 shrink-0">{t('quizlet.masteredCount', { count: masteredCount })}</span>
               ) : listFilter === 'favorites' ? (
-                <span className="text-sm font-semibold text-(--accent) shrink-0">{favorites.size} favorited</span>
+                <span className="text-sm font-semibold text-(--accent) shrink-0">{t('quizlet.favorited', { count: favorites.size })}</span>
               ) : listFilter === 'alpha' ? (
-                <span className="text-sm font-semibold text-white/60 shrink-0">{filtered.length} terms</span>
+                <span className="text-sm font-semibold text-white/60 shrink-0">{t('quizlet.termCount', { count: filtered.length })}</span>
               ) : (
-                <span className="text-sm font-semibold text-white/60 shrink-0">{filtered.length} terms</span>
+                <span className="text-sm font-semibold text-white/60 shrink-0">{t('quizlet.termCount', { count: filtered.length })}</span>
               )}
             </div>
 
@@ -924,7 +928,7 @@ export function QuizletStudy() {
             <div className="flex gap-2">
               <input
                 type="text"
-                placeholder="Search terms..."
+                placeholder={t('quizlet.searchTerms')}
                 value={listSearch}
                 onChange={e => setListSearch(e.target.value)}
                 className="input flex-1 min-w-0"
@@ -934,18 +938,18 @@ export function QuizletStudy() {
                 onChange={e => setListFilter(e.target.value as typeof listFilter)}
                 className="input shrink-0 cursor-pointer"
               >
-                <option value="all">All</option>
-                <option value="favorites">Favorites</option>
-                <option value="learning">Still learning</option>
-                <option value="mastered">Mastered</option>
-                <option value="alpha">Alphabetical</option>
+                <option value="all">{t('quizlet.filterAll')}</option>
+                <option value="favorites">{t('quizlet.filterFavorites')}</option>
+                <option value="learning">{t('quizlet.stillLearning')}</option>
+                <option value="mastered">{t('quizlet.mastered')}</option>
+                <option value="alpha">{t('quizlet.filterAlpha')}</option>
               </select>
             </div>
 
             {/* Card rows */}
             <div className="space-y-2">
               {filtered.length === 0 ? (
-                <p className="text-sm text-(--text-secondary) text-center py-6">No terms match.</p>
+                <p className="text-sm text-(--text-secondary) text-center py-6">{t('quizlet.noTermsMatch')}</p>
               ) : filtered.map(card => {
                 const isFavedCard = favorites.has(card.id);
                 const status = statusOf(card.id);
@@ -956,7 +960,7 @@ export function QuizletStudy() {
                   >
                     {/* Edit + Star top-right */}
                     <div className="absolute top-2 right-2 z-10 flex items-center gap-0.5">
-                      <button onClick={e => { e.stopPropagation(); openEdit(card); }} className="p-1" title="Edit">
+                      <button onClick={e => { e.stopPropagation(); openEdit(card); }} className="p-1" title={t('quizlet.edit')}>
                         <Pencil className="w-3.5 h-3.5 text-(--text-secondary) hover:text-(--accent) transition-colors" />
                       </button>
                       <button onClick={e => toggleFavorite(card.id, e)} className="p-1">
@@ -968,16 +972,16 @@ export function QuizletStudy() {
                     <div className="flex" style={{ minHeight: '88px' }}>
                       {/* Left: TERM */}
                       <div className="flex-1 flex flex-col p-3 border-r border-(--bg-tertiary)">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-(--text-secondary) mb-1.5">Term</span>
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-(--text-secondary) mb-1.5">{t('quizlet.term')}</span>
                         <div className="text-sm font-medium leading-snug flex-1 flex items-center" dangerouslySetInnerHTML={{ __html: sanitizeHtml(card.front) }} />
                       </div>
                       {/* Right: DEFINITION + image */}
                       <div className="flex-1 flex flex-col p-3 pr-16">
                         <div className="flex items-center gap-2 mb-1.5">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-(--text-secondary)">Definition</span>
-                          {status === 'mastered' && <span className="text-[10px] font-semibold text-green-400 ml-auto">Mastered</span>}
-                          {status === 'familiar' && <span className="text-[10px] font-semibold text-(--accent) ml-auto">Familiar</span>}
-                          {status === 'learning' && <span className="text-[10px] font-semibold text-orange-400 ml-auto">Learning</span>}
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-(--text-secondary)">{t('quizlet.definition')}</span>
+                          {status === 'mastered' && <span className="text-[10px] font-semibold text-green-400 ml-auto">{t('quizlet.mastered')}</span>}
+                          {status === 'familiar' && <span className="text-[10px] font-semibold text-(--accent) ml-auto">{t('quizlet.familiar')}</span>}
+                          {status === 'learning' && <span className="text-[10px] font-semibold text-orange-400 ml-auto">{t('quizlet.learning')}</span>}
                         </div>
                         <div className="flex-1 flex gap-2 min-h-0 items-center">
                           <div className="text-sm leading-snug flex-1" dangerouslySetInnerHTML={{ __html: sanitizeHtml(card.back) }} />
@@ -1016,8 +1020,8 @@ export function QuizletStudy() {
           >
             {/* Header */}
             <div className="flex items-center justify-between p-6 shrink-0" style={{ paddingTop: 'calc(1.5rem + var(--safe-top, env(safe-area-inset-top, 0px)))' }}>
-              <h2 className="text-xl font-bold">Options</h2>
-              <button className="icon-btn" onClick={closeOptions} title="Close">
+              <h2 className="text-xl font-bold">{t('quizlet.options')}</h2>
+              <button className="icon-btn" onClick={closeOptions} title={t('quizlet.close')}>
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -1025,8 +1029,8 @@ export function QuizletStudy() {
             {/* Track progress */}
             <div className="p-6 flex items-center justify-between gap-4">
               <div>
-                <p className="font-medium text-sm">Track progress</p>
-                <p className="text-xs text-(--text-secondary) mt-0.5">Mark cards as known or still learning. Turns nav buttons into ✓ / ✗.</p>
+                <p className="font-medium text-sm">{t('quizlet.trackProgress')}</p>
+                <p className="text-xs text-(--text-secondary) mt-0.5">{t('quizlet.trackProgressHint')}</p>
               </div>
               <Toggle on={trackProgress} onChange={() => toggleTrackProgress()} />
             </div>
@@ -1034,22 +1038,22 @@ export function QuizletStudy() {
             {/* Study only starred terms */}
             <div className="p-6 flex items-center justify-between gap-4">
               <div>
-                <p className={`font-medium text-sm ${favorites.size === 0 ? 'text-(--text-secondary)' : ''}`}>Study only starred terms</p>
-                {favorites.size === 0 && <p className="text-xs text-(--text-secondary) mt-0.5">Star some cards first.</p>}
+                <p className={`font-medium text-sm ${favorites.size === 0 ? 'text-(--text-secondary)' : ''}`}>{t('quizlet.studyOnlyStarred')}</p>
+                {favorites.size === 0 && <p className="text-xs text-(--text-secondary) mt-0.5">{t('quizlet.starSomeFirst')}</p>}
               </div>
               <Toggle on={studyStarredOnly} disabled={favorites.size === 0} onChange={() => favorites.size > 0 && toggleStudyStarred(favorites)} />
             </div>
 
             {/* Front */}
             <div className="p-6 flex items-center justify-between gap-4">
-              <p className="font-medium text-sm">Front</p>
+              <p className="font-medium text-sm">{t('quizlet.front')}</p>
               <select
                 value={frontSide}
                 onChange={e => { setFrontSide(e.target.value as 'term' | 'definition'); flipHook.resetCardState(); }}
                 className="input text-sm py-1.5 cursor-pointer"
               >
-                <option value="term">Term</option>
-                <option value="definition">Definition</option>
+                <option value="term">{t('quizlet.term')}</option>
+                <option value="definition">{t('quizlet.definition')}</option>
               </select>
             </div>
 
@@ -1059,20 +1063,20 @@ export function QuizletStudy() {
                 className="w-full flex items-center justify-between p-6"
                 onClick={() => setShowShortcuts(s => !s)}
               >
-                <p className="font-medium text-sm">Keyboard shortcuts</p>
+                <p className="font-medium text-sm">{t('quizlet.keyboardShortcuts')}</p>
                 <ChevronDown className={`w-4 h-4 text-(--text-secondary) transition-transform ${showShortcuts ? 'rotate-180' : ''}`} />
               </button>
               {showShortcuts && (
                 <div className="px-6 pb-6 space-y-3">
                   {([
-                    ['→',    'Know / Next'],
-                    ['←',    'Still learning / Prev'],
-                    ['Space','Flip card'],
-                    ['S',    'Star card'],
-                    ['H',    'Shuffle'],
-                    ['T',    'Answer with term'],
-                    ['D',    'Answer with definition'],
-                    ['E',    'Edit card'],
+                    ['→',    t('quizlet.shortcutKnowNext')],
+                    ['←',    t('quizlet.shortcutLearningPrev')],
+                    ['Space',t('quizlet.shortcutFlip')],
+                    ['S',    t('quizlet.shortcutStar')],
+                    ['H',    t('quizlet.shortcutShuffle')],
+                    ['T',    t('quizlet.shortcutAnswerTerm')],
+                    ['D',    t('quizlet.shortcutAnswerDefinition')],
+                    ['E',    t('quizlet.shortcutEdit')],
                   ] as [string, string][]).map(([key, label]) => (
                     <div key={key} className="flex items-center justify-between">
                       <span className="text-sm text-(--text-secondary)">{label}</span>
@@ -1089,7 +1093,7 @@ export function QuizletStudy() {
                 className="text-sm text-(--accent) font-medium hover-underline"
                 onClick={() => { restart(); closeOptions(); }}
               >
-                Restart Flashcards
+                {t('quizlet.restartFlashcards')}
               </button>
             </div>
           </div>
@@ -1104,13 +1108,13 @@ export function QuizletStudy() {
             <div className="p-6 space-y-4">
               {/* Header */}
               <div className="flex items-center justify-between">
-                <h3 className="font-bold text-lg">Edit Card</h3>
+                <h3 className="font-bold text-lg">{t('quizlet.editCard')}</h3>
                 <button onClick={() => setEditingCard(null)} className="icon-btn"><X className="w-4 h-4" /></button>
               </div>
 
               {/* Term */}
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-(--text-secondary) mb-1.5">Term</label>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-(--text-secondary) mb-1.5">{t('quizlet.term')}</label>
                 <FormatToolbar />
                 <div
                   ref={frontEditRef}
@@ -1123,7 +1127,7 @@ export function QuizletStudy() {
 
               {/* Definition */}
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-(--text-secondary) mb-1.5">Definition</label>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-(--text-secondary) mb-1.5">{t('quizlet.definition')}</label>
                 <FormatToolbar />
                 <div
                   ref={backEditRef}
@@ -1136,7 +1140,7 @@ export function QuizletStudy() {
 
               {/* Image */}
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-(--text-secondary) mb-1.5">Image</label>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-(--text-secondary) mb-1.5">{t('quizlet.image')}</label>
                 <input
                   ref={editImageInputRef}
                   type="file"
@@ -1148,11 +1152,11 @@ export function QuizletStudy() {
                   <div className="flex items-center gap-3 p-2 bg-(--bg-tertiary) rounded-lg">
                     <img src={editImageUrl} alt="" className="w-14 h-14 object-contain rounded shrink-0" />
                     <div className="flex-1 min-w-0 space-y-1">
-                      <p className="text-xs text-(--text-secondary)">Image attached</p>
+                      <p className="text-xs text-(--text-secondary)">{t('quizlet.imageAttached')}</p>
                       <button
                         onClick={() => editImageInputRef.current?.click()}
                         className="text-xs text-(--accent) hover:underline"
-                      >Replace</button>
+                      >{t('quizlet.replace')}</button>
                     </div>
                     <button onClick={() => setEditImageUrl('')} className="icon-btn icon-btn-danger shrink-0"><X className="w-3.5 h-3.5" /></button>
                   </div>
@@ -1164,16 +1168,16 @@ export function QuizletStudy() {
                     onDrop={e => { e.preventDefault(); setEditImageDrag(false); const f = e.dataTransfer.files[0]; if (f) loadImageFile(f); }}
                     className={`flex flex-col items-center justify-center gap-1.5 p-4 rounded-lg border-2 border-dashed cursor-pointer transition-colors text-sm ${editImageDrag ? 'border-(--accent) bg-(--accent)/5' : 'border-(--bg-tertiary) text-(--text-secondary) hover:border-(--accent)/50'}`}
                   >
-                    Drop image or click to upload
+                    {t('quizlet.dropImage')}
                   </div>
                 )}
               </div>
 
               {/* Actions */}
               <div className="flex gap-2 justify-end pt-2">
-                <button onClick={() => setEditingCard(null)} className="btn btn-secondary" disabled={editSaving}>Cancel</button>
+                <button onClick={() => setEditingCard(null)} className="btn btn-secondary" disabled={editSaving}>{t('quizlet.cancel')}</button>
                 <button onClick={handleEditSave} className="btn btn-primary" disabled={editSaving}>
-                  {editSaving ? 'Saving…' : 'Save'}
+                  {editSaving ? t('quizlet.saving') : t('quizlet.save')}
                 </button>
               </div>
             </div>

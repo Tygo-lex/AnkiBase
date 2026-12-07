@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Trophy, RotateCcw, Timer } from 'lucide-react';
 import MatchIcon from '../../assets/icons/brand-match.svg?react';
 import { quizlet, type QuizletCard } from '../../api';
@@ -13,6 +14,7 @@ interface Tile { key: string; cardId: number; side: 'term' | 'definition'; html:
 interface MatchSaved { best: number | null; games: number }
 
 export function MatchMode({ deckId, cards, onReviewed }: { deckId: number; cards: QuizletCard[]; onReviewed: () => void }) {
+  const { t } = useTranslation();
   const [phase, setPhase] = useState<'start' | 'play' | 'done'>('start');
   const [tiles, setTiles] = useState<Tile[]>([]);
   const [cleared, setCleared] = useState<Set<string>>(new Set());
@@ -90,7 +92,7 @@ export function MatchMode({ deckId, cards, onReviewed }: { deckId: number; cards
   };
 
   if (cards.length < 2) {
-    return <div className="card text-center py-12 text-(--text-secondary)">Match needs at least 2 terms.</div>;
+    return <div className="card text-center py-12 text-(--text-secondary)">{t('quizlet.match.needTwo')}</div>;
   }
 
   if (phase === 'start') {
@@ -98,17 +100,17 @@ export function MatchMode({ deckId, cards, onReviewed }: { deckId: number; cards
       <div className="card text-center space-y-5 py-10">
         <MatchIcon className="w-14 h-14 mx-auto" style={{ color: 'rgba(var(--accent-rgb), 0.6)' }} />
         <div>
-          <h2 className="text-2xl font-bold">Ready to play?</h2>
+          <h2 className="text-2xl font-bold">{t('quizlet.match.ready')}</h2>
           <p className="text-sm text-(--text-secondary) mt-2 max-w-sm mx-auto">
-            Match all the terms with their definitions as fast as you can. Avoid wrong matches — they add 1 second to your time.
+            {t('quizlet.match.intro')}
           </p>
         </div>
         {saved.best != null && (
           <p className="text-sm flex items-center justify-center gap-1.5 text-(--text-secondary)">
-            <Trophy className="w-4 h-4 text-yellow-400" /> Your best: <span className="font-semibold text-white">{formatTime(saved.best)}</span>
+            <Trophy className="w-4 h-4 text-yellow-400" /> {t('quizlet.match.yourBest')} <span className="font-semibold text-white">{formatTime(saved.best)}</span>
           </p>
         )}
-        <button onClick={start} className="btn btn-primary px-10">Start game</button>
+        <button onClick={start} className="btn btn-primary px-10">{t('quizlet.match.startGame')}</button>
       </div>
     );
   }
@@ -116,15 +118,15 @@ export function MatchMode({ deckId, cards, onReviewed }: { deckId: number; cards
   if (phase === 'done') {
     return (
       <div className="card text-center space-y-5 py-10">
-        <h2 className="text-2xl font-bold">{newBest ? 'New personal best!' : 'Nice matching!'}</h2>
+        <h2 className="text-2xl font-bold">{newBest ? t('quizlet.match.newBest') : t('quizlet.match.niceMatching')}</h2>
         <p className="text-5xl font-bold tabular-nums">{formatTime(final)}</p>
-        {penalty > 0 && <p className="text-sm text-(--text-secondary)">including +{penalty / 1000}s for wrong matches</p>}
+        {penalty > 0 && <p className="text-sm text-(--text-secondary)">{t('quizlet.match.includingPenalty', { seconds: penalty / 1000 })}</p>}
         {saved.best != null && !newBest && (
           <p className="text-sm text-(--text-secondary) flex items-center justify-center gap-1.5">
-            <Trophy className="w-4 h-4 text-yellow-400" /> Best: {formatTime(saved.best)}
+            <Trophy className="w-4 h-4 text-yellow-400" /> {t('quizlet.match.best')} {formatTime(saved.best)}
           </p>
         )}
-        <button onClick={start} className="btn btn-primary px-10 inline-flex items-center gap-2"><RotateCcw className="w-4 h-4" /> Play again</button>
+        <button onClick={start} className="btn btn-primary px-10 inline-flex items-center gap-2"><RotateCcw className="w-4 h-4" /> {t('quizlet.match.playAgain')}</button>
       </div>
     );
   }
@@ -135,9 +137,9 @@ export function MatchMode({ deckId, cards, onReviewed }: { deckId: number; cards
       <div className="flex items-center justify-between">
         <span className={`flex items-center gap-2 text-2xl font-bold tabular-nums transition-colors ${flash ? 'text-red-400' : ''}`}>
           <Timer className="w-5 h-5 text-(--text-secondary)" /> {formatTime(elapsed)}
-          {flash && <span className="text-sm text-red-400 font-semibold">+1s</span>}
+          {flash && <span className="text-sm text-red-400 font-semibold">{t('quizlet.match.plusSeconds', { seconds: PENALTY_MS / 1000 })}</span>}
         </span>
-        <button onClick={() => setPhase('start')} className="text-sm text-(--text-secondary) hover-accent">Quit</button>
+        <button onClick={() => setPhase('start')} className="text-sm text-(--text-secondary) hover-accent">{t('quizlet.match.quit')}</button>
       </div>
       <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
         {tiles.map(t => {

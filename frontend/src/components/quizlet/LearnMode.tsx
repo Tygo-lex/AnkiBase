@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
+import { useTranslation } from 'react-i18next';
+import i18n from 'i18next';
 import { Check, X, Settings, RotateCcw, Lightbulb, ArrowRight, Loader2 } from 'lucide-react';
 import CramIcon from '../../assets/icons/brand-cram.svg?react';
 import MemorizeIcon from '../../assets/icons/brand-memorize.svg?react';
@@ -36,8 +38,8 @@ interface Pending {
   msg: string;
 }
 
-const PRAISE = ['Nice work!', 'You’re on a roll!', 'Great job!', 'Nailed it!', 'Correct!', 'Keep it up!'];
-const ENCOURAGE = ['Not quite — you’re still learning!', 'No worries, learning is a process.', 'Almost! This one will come back.'];
+const PRAISE = ['nice', 'roll', 'great', 'nailed', 'correct', 'keepUp'].map(k => `quizlet.learn.praise.${k}`);
+const ENCOURAGE = ['notQuite', 'noWorries', 'almost'].map(k => `quizlet.learn.encourage.${k}`);
 
 function makeQuestion(state: LearnState, byId: Map<number, QuizletCard>, pool: QuizletCard[]): Question | null {
   const id = L.currentId(state);
@@ -71,6 +73,7 @@ export interface LearnModeProps {
 }
 
 export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevels, onOpenMode, write, onWriteChange }: LearnModeProps) {
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(true);
   const [state, setState] = useState<LearnState | null>(null);
   const [draftSettings, setDraftSettings] = useState<LearnSettings>(L.DEFAULT_SETTINGS);
@@ -188,7 +191,7 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
   }, [state, question, deckId, onReviewed, commit]);
 
   const reveal = (p: Omit<Pending, 'msg'>) => {
-    setPending({ ...p, msg: sample(p.correct ? PRAISE : ENCOURAGE) });
+    setPending({ ...p, msg: i18n.t(sample(p.correct ? PRAISE : ENCOURAGE)) });
     if (p.correct && (question?.qtype === 'mc' || question?.qtype === 'tf') && !p.grade?.note) {
       autoTimer.current = setTimeout(() => finish(true), 900);
     }
@@ -264,7 +267,7 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
   }
 
   if (cards.length === 0) {
-    return <div className="card text-center py-12 text-(--text-secondary)">This set has no terms yet.</div>;
+    return <div className="card text-center py-12 text-(--text-secondary)">{t('quizlet.learn.noTerms')}</div>;
   }
 
   const settingsPanel = showSettings && (
@@ -274,11 +277,11 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
   const restartDialog = confirmRestart && (
     <div className="fixed inset-0 z-[200] bg-black/60 flex items-center justify-center p-4" onClick={() => setConfirmRestart(false)}>
       <div className="bg-(--bg-secondary) rounded-xl max-w-md w-full p-6 space-y-4" onClick={e => e.stopPropagation()}>
-        <h3 className="text-lg font-bold">Restart Learn?</h3>
-        <p className="text-sm text-(--text-secondary)">This clears your Learn progress for this set. Every term goes back to “Not studied”.</p>
+        <h3 className="text-lg font-bold">{t('quizlet.learn.restartTitle')}</h3>
+        <p className="text-sm text-(--text-secondary)">{t('quizlet.learn.restartBody')}</p>
         <div className="flex gap-2 justify-end">
-          <button onClick={() => setConfirmRestart(false)} className="btn btn-secondary">Cancel</button>
-          <button onClick={restart} className="btn btn-primary">Restart</button>
+          <button onClick={() => setConfirmRestart(false)} className="btn btn-secondary">{t('quizlet.cancel')}</button>
+          <button onClick={restart} className="btn btn-primary">{t('quizlet.learn.restart')}</button>
         </div>
       </div>
     </div>
@@ -293,15 +296,15 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
             ? <WriteIcon className="absolute top-4 right-4 w-7 h-7 opacity-20 pointer-events-none" style={{ color: 'var(--accent)' }} />
             : <LearnIcon className="absolute top-4 right-4 w-7 h-7 opacity-20 pointer-events-none" style={{ color: 'var(--accent)' }} />}
           <div className="text-center">
-            <h2 className="text-xl font-bold mb-1">{write ? 'Choose a goal for Write' : 'Choose a goal for this session'}</h2>
-            <p className="text-sm text-(--text-secondary)">This will shape how your session works. Your progress is saved as you go.</p>
+            <h2 className="text-xl font-bold mb-1">{write ? t('quizlet.learn.chooseGoalWrite') : t('quizlet.learn.chooseGoalSession')}</h2>
+            <p className="text-sm text-(--text-secondary)">{t('quizlet.learn.goalIntro')}</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {([
-              { g: 'cram' as const, title: 'Cram for a test', Icon: CramIcon,
-                desc: write ? 'Type each term correctly once. Fast review of the whole set.' : 'Get each term right once. Fast review of the whole set.' },
-              { g: 'memorize' as const, title: 'Memorize it all', Icon: MemorizeIcon,
-                desc: write ? 'Type each term correctly twice, in separate rounds.' : 'Recognize it, then recall it. Each term needs two correct answers in separate rounds.' },
+              { g: 'cram' as const, title: t('quizlet.learn.cramTitle'), Icon: CramIcon,
+                desc: write ? t('quizlet.learn.cramDescWrite') : t('quizlet.learn.cramDesc') },
+              { g: 'memorize' as const, title: t('quizlet.learn.memorizeTitle'), Icon: MemorizeIcon,
+                desc: write ? t('quizlet.learn.memorizeDescWrite') : t('quizlet.learn.memorizeDesc') },
             ]).map(({ g, title, desc, Icon }) => (
               <button key={g} onClick={() => start({ ...draftSettings, goal: g })}
                 className="group rounded-xl p-4 bg-(--bg-tertiary) hover:bg-(--accent)/10 transition-colors text-left flex flex-col">
@@ -314,7 +317,7 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
             ))}
           </div>
           <button onClick={() => setShowSettings(true)} className="text-sm text-(--text-secondary) hover-accent self-center flex items-center gap-1.5">
-            <Settings className="w-4 h-4" /> Options
+            <Settings className="w-4 h-4" /> {t('quizlet.options')}
           </button>
         </div>
         {settingsPanel}
@@ -336,11 +339,11 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
           )}
         </div>
         <div className="flex justify-between text-xs text-(--text-secondary) tabular-nums">
-          <span>{state.status === 'active' ? `Round ${state.round.number} · ${rp.done}/${rp.total}` : `Round ${state.round.number}`}</span>
-          <span>{c.mastered}/{c.total} mastered · {Math.round(pct * 100)}%</span>
+          <span>{state.status === 'active' ? t('quizlet.learn.roundActive', { number: state.round.number, done: rp.done, total: rp.total }) : t('quizlet.learn.round', { number: state.round.number })}</span>
+          <span>{t('quizlet.learn.masteredProgress', { mastered: c.mastered, total: c.total, percent: Math.round(pct * 100) })}</span>
         </div>
       </div>
-      <button onClick={() => setShowSettings(true)} className="icon-btn shrink-0" title="Learn options"><Settings className="w-4 h-4" /></button>
+      <button onClick={() => setShowSettings(true)} className="icon-btn shrink-0" title={t('quizlet.learn.learnOptions')}><Settings className="w-4 h-4" /></button>
     </div>
   );
 
@@ -349,12 +352,12 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
       <>
         <div className="card space-y-5">
           <div>
-            <p className="text-xs text-(--text-secondary) uppercase tracking-wider font-semibold mb-1">Round {state.round.number} complete</p>
+            <p className="text-xs text-(--text-secondary) uppercase tracking-wider font-semibold mb-1">{t('quizlet.learn.roundComplete', { number: state.round.number })}</p>
             <h2 className="text-2xl font-bold">{roundHeadline(state)}</h2>
           </div>
           <LevelLegend counts={c} goal={state.settings.goal} />
           <div>
-            <p className="text-xs font-semibold text-(--text-secondary) uppercase tracking-wider mb-2">Terms studied this round</p>
+            <p className="text-xs font-semibold text-(--text-secondary) uppercase tracking-wider mb-2">{t('quizlet.learn.termsStudiedRound')}</p>
             <div className="space-y-1.5">
               {state.round.ids.map(id => {
                 const cd = byId.get(id);
@@ -367,7 +370,7 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
                     <div className="w-px self-stretch bg-white/10 shrink-0" />
                     <Html html={cd.back} className="flex-1 text-(--text-secondary) leading-snug min-w-0" />
                     <span className={`text-[11px] font-semibold shrink-0 w-24 text-right ${lvl === 3 ? 'text-green-400' : missed ? 'text-orange-400' : 'text-(--accent)'}`}>
-                      {lvl === 3 ? 'Mastered' : lvl === 2 ? (missed ? 'Got it after a miss' : '1 more to go') : 'Still learning'}
+                      {lvl === 3 ? t('quizlet.mastered') : lvl === 2 ? (missed ? t('quizlet.learn.gotItAfterMiss') : t('quizlet.learn.oneMoreToGo')) : t('quizlet.stillLearning')}
                     </span>
                   </div>
                 );
@@ -375,9 +378,9 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
             </div>
           </div>
           <button onClick={() => commit(L.continueAfterSummary(state))} className="btn btn-primary w-full flex items-center justify-center gap-2">
-            Continue to round {state.round.number + 1} <ArrowRight className="w-4 h-4" />
+            {t('quizlet.learn.continueToRound', { number: state.round.number + 1 })} <ArrowRight className="w-4 h-4" />
           </button>
-          <p className="text-xs text-center text-(--text-secondary)">Press Enter to continue</p>
+          <p className="text-xs text-center text-(--text-secondary)">{t('quizlet.learn.pressEnter')}</p>
         </div>
         {settingsPanel}{restartDialog}
       </>
@@ -396,8 +399,8 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
 
   if (!question || !card) return null;
 
-  const promptLabel = question.side === 'definition' ? 'Term' : 'Definition';
-  const answerLabel = question.side === 'definition' ? 'definition' : 'term';
+  const promptLabel = question.side === 'definition' ? t('quizlet.term') : t('quizlet.definition');
+  const isDef = question.side === 'definition';
   const showImage = !!card.image && !brokenImages.has(card.id);
   const promptText = stripHtml(promptHtml);
 
@@ -412,7 +415,7 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
             <span className="text-xs text-(--text-secondary) uppercase tracking-wide">{promptLabel}</span>
             {question.qtype === 'written' && !pending && (
               <button onClick={dontKnow} className="text-xs text-(--text-secondary) hover-accent flex items-center gap-1">
-                <Lightbulb className="w-3.5 h-3.5" /> Don’t know?
+                <Lightbulb className="w-3.5 h-3.5" /> {t('quizlet.learn.dontKnow')}
               </button>
             )}
           </div>
@@ -435,7 +438,7 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
         {question.qtype === 'mc' && (
           <div className="space-y-3">
             <p className="text-sm text-(--text-secondary) font-medium">
-              {pending ? pending.msg : `Choose the matching ${answerLabel}`}
+              {pending ? pending.msg : isDef ? t('quizlet.learn.chooseMatchingDefinition') : t('quizlet.learn.chooseMatchingTerm')}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {question.options.map((opt, i) => {
@@ -462,7 +465,7 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
         {question.qtype === 'tf' && (
           <div className="space-y-3">
             <p className="text-sm text-(--text-secondary) font-medium">
-              {pending ? pending.msg : 'Is this pair a match?'}
+              {pending ? pending.msg : t('quizlet.learn.isPairMatch')}
             </p>
             <div className="grid grid-cols-2 gap-2">
               {(['true', 'false'] as const).map((v, i) => {
@@ -475,14 +478,14 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
                   <button key={v} disabled={!!pending} onClick={() => reveal({ correct: isRight, selected: v })}
                     className={`rounded-xl p-4 text-sm font-semibold transition-all flex items-center justify-center gap-2 ${cls}`}>
                     <span className="w-6 h-6 rounded-md bg-(--bg-tertiary) flex items-center justify-center text-xs font-bold text-(--text-secondary)">{i + 1}</span>
-                    {v === 'true' ? 'True' : 'False'}
+                    {v === 'true' ? t('quizlet.learn.true') : t('quizlet.learn.false')}
                   </button>
                 );
               })}
             </div>
             {pending && !pending.correct && question.tfTrue === false && (
               <div className="rounded-lg p-3 text-sm bg-(--bg-secondary)">
-                <span className="text-(--text-secondary)">Correct match: </span>
+                <span className="text-(--text-secondary)">{t('quizlet.learn.correctMatch')} </span>
                 <Html html={correctHtml} className="inline font-semibold" />
               </div>
             )}
@@ -495,9 +498,9 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
               <>
                 <form onSubmit={e => { e.preventDefault(); submitWritten(); }} className="flex gap-2">
                   <input ref={inputRef} type="text" value={typed} onChange={e => setTyped(e.target.value)}
-                    placeholder={`Type the ${answerLabel}`} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+                    placeholder={isDef ? t('quizlet.learn.typeDefinition') : t('quizlet.learn.typeTerm')} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
                     className="input flex-1 text-base py-3" />
-                  <button type="submit" disabled={!typed.trim()} className="btn btn-primary px-5 disabled:opacity-40">Answer</button>
+                  <button type="submit" disabled={!typed.trim()} className="btn btn-primary px-5 disabled:opacity-40">{t('quizlet.learn.answer')}</button>
                 </form>
                 {showAccents && <AccentBar inputRef={inputRef} onInsert={setTyped} />}
               </>
@@ -505,12 +508,12 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
             {pending && <WrittenFeedback pending={pending} correctHtml={correctHtml} onOverride={override} />}
             {pending && retype !== null && (
               <form onSubmit={e => { e.preventDefault(); if (retypeOk) finish(false); }} className="space-y-2">
-                <p className="text-sm text-(--text-secondary)">Type the correct answer to continue</p>
+                <p className="text-sm text-(--text-secondary)">{t('quizlet.learn.typeCorrectToContinue')}</p>
                 <div className="flex gap-2">
                   <input autoFocus type="text" value={retype} onChange={e => setRetype(e.target.value)}
                     autoComplete="off" spellCheck={false}
                     className={`input flex-1 text-base py-3 ${retypeOk ? 'border-green-500' : ''}`} />
-                  <button type="submit" disabled={!retypeOk} className="btn btn-primary px-5 disabled:opacity-40">Continue</button>
+                  <button type="submit" disabled={!retypeOk} className="btn btn-primary px-5 disabled:opacity-40">{t('quizlet.learn.continue')}</button>
                 </div>
               </form>
             )}
@@ -524,16 +527,16 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
               style={{ minHeight: 'clamp(7rem, 25vw, 11rem)' }}>
               {flipped
                 ? <Html html={correctHtml} className={`${sizeClass(stripHtml(correctHtml))} font-medium leading-snug`} />
-                : <span className="text-sm text-(--text-secondary)">Think of the {answerLabel}, then tap (Space) to reveal</span>}
+                : <span className="text-sm text-(--text-secondary)">{isDef ? t('quizlet.learn.thinkOfDefinition') : t('quizlet.learn.thinkOfTerm')}</span>}
             </button>
             {flipped && (
               <div className="grid grid-cols-2 gap-2">
                 <button onClick={() => finish(false)}
                   className="py-3 rounded-lg bg-orange-500/10 text-orange-400 hover:bg-orange-500/20 font-medium text-sm flex items-center justify-center gap-2 transition-colors">
-                  <X className="w-4 h-4" /> Still learning <kbd className="text-[10px] opacity-60">1</kbd>
+                  <X className="w-4 h-4" /> {t('quizlet.stillLearning')} <kbd className="text-[10px] opacity-60">1</kbd>
                 </button>
                 <button onClick={() => finish(true)} className="btn btn-primary flex items-center justify-center gap-2">
-                  <Check className="w-4 h-4" /> Got it <kbd className="text-[10px] opacity-60">2</kbd>
+                  <Check className="w-4 h-4" /> {t('quizlet.learn.gotIt')} <kbd className="text-[10px] opacity-60">2</kbd>
                 </button>
               </div>
             )}
@@ -542,7 +545,7 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
 
         {pending && retype === null && (
           <button onClick={continueFromFeedback} className="btn btn-secondary w-full flex items-center justify-center gap-2">
-            Continue <span className="text-xs opacity-60">(Enter)</span>
+            {t('quizlet.learn.continue')} <span className="text-xs opacity-60">{t('quizlet.learn.continueEnter')}</span>
           </button>
         )}
       </div>
@@ -554,12 +557,13 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
 function roundHeadline(state: LearnState): string {
   const { ids, results } = state.round;
   const firstTry = ids.filter(id => results[id]?.[0] === true).length;
-  if (firstTry === ids.length) return 'Perfect round — every answer right first time!';
-  if (firstTry / ids.length >= 0.7) return `${firstTry}/${ids.length} right first time. You’re crushing it!`;
-  return `${firstTry}/${ids.length} right first time. Missed terms will come back.`;
+  if (firstTry === ids.length) return i18n.t('quizlet.learn.perfectRound');
+  if (firstTry / ids.length >= 0.7) return i18n.t('quizlet.learn.crushingIt', { first: firstTry, total: ids.length });
+  return i18n.t('quizlet.learn.missedWillReturn', { first: firstTry, total: ids.length });
 }
 
 function WrittenFeedback({ pending, correctHtml, onOverride }: { pending: Pending; correctHtml: string; onOverride: () => void }) {
+  const { t } = useTranslation();
   if (pending.correct) {
     const note = pending.grade?.note;
     return (
@@ -567,7 +571,7 @@ function WrittenFeedback({ pending, correctHtml, onOverride }: { pending: Pendin
         <div className="flex items-center gap-2 text-green-400 font-semibold"><Check className="w-4 h-4" /> {pending.msg}</div>
         {note && (
           <p className="text-white/80">
-            {note === 'accents' ? 'Watch the accents: ' : note === 'typo' ? 'Small typo — the spelling is: ' : 'Full answer: '}
+            {(note === 'accents' ? t('quizlet.learn.noteAccents') : note === 'typo' ? t('quizlet.learn.noteTypo') : t('quizlet.learn.noteFull')) + ' '}
             <Html html={correctHtml} className="inline font-semibold" />
           </p>
         )}
@@ -577,31 +581,32 @@ function WrittenFeedback({ pending, correctHtml, onOverride }: { pending: Pendin
   return (
     <div className="rounded-lg p-4 text-sm bg-red-500/10 space-y-3">
       <div className="flex items-center gap-2 text-red-400 font-semibold">
-        <X className="w-4 h-4" /> {pending.dontKnow ? 'Let’s look at the answer' : pending.grade?.accentOnly ? 'So close — only the accents are off' : pending.msg}
+        <X className="w-4 h-4" /> {pending.dontKnow ? t('quizlet.learn.lookAtAnswer') : pending.grade?.accentOnly ? t('quizlet.learn.accentsOff') : pending.msg}
       </div>
       {!pending.dontKnow && (
         <div>
-          <p className="text-xs text-(--text-secondary) mb-0.5">Your answer</p>
+          <p className="text-xs text-(--text-secondary) mb-0.5">{t('quizlet.learn.yourAnswer')}</p>
           <p className="text-white/80 line-through decoration-red-400/60">{pending.typed}</p>
         </div>
       )}
       <div>
-        <p className="text-xs text-(--text-secondary) mb-0.5">Correct answer</p>
+        <p className="text-xs text-(--text-secondary) mb-0.5">{t('quizlet.learn.correctAnswer')}</p>
         <Html html={correctHtml} className="font-semibold text-base" />
       </div>
       {!pending.dontKnow && (
-        <button onClick={onOverride} className="text-xs text-(--accent) hover-underline">Override: I was correct</button>
+        <button onClick={onOverride} className="text-xs text-(--accent) hover-underline">{t('quizlet.learn.override')}</button>
       )}
     </div>
   );
 }
 
 function LevelLegend({ counts: c, goal }: { counts: L.Counts; goal: L.Goal }) {
+  const { t } = useTranslation();
   const rows = [
-    { label: 'Mastered', n: c.mastered, color: 'bg-green-500' },
-    ...(goal === 'memorize' ? [{ label: 'Familiar', n: c.familiar, color: 'bg-(--accent)' }] : []),
-    { label: 'Still learning', n: c.learning, color: 'bg-orange-500' },
-    { label: 'Not studied', n: c.notStudied, color: 'bg-(--bg-tertiary)' },
+    { label: t('quizlet.mastered'), n: c.mastered, color: 'bg-green-500' },
+    ...(goal === 'memorize' ? [{ label: t('quizlet.familiar'), n: c.familiar, color: 'bg-(--accent)' }] : []),
+    { label: t('quizlet.stillLearning'), n: c.learning, color: 'bg-orange-500' },
+    { label: t('quizlet.level.notStudied'), n: c.notStudied, color: 'bg-(--bg-tertiary)' },
   ];
   return (
     <div className="space-y-2">
@@ -622,6 +627,7 @@ function LevelLegend({ counts: c, goal }: { counts: L.Counts; goal: L.Goal }) {
 function LearnComplete({ state, byId, onAgain, onTest, onFlashcards }: {
   state: LearnState; byId: Map<number, QuizletCard>; onAgain: () => void; onTest: () => void; onFlashcards: () => void;
 }) {
+  const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -647,16 +653,16 @@ function LearnComplete({ state, byId, onAgain, onTest, onFlashcards }: {
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none" />
       <div className="relative space-y-6">
         <div>
-          <h2 className="text-2xl font-bold">You’ve mastered all {total} {total === 1 ? 'term' : 'terms'}!</h2>
+          <h2 className="text-2xl font-bold">{t('quizlet.learn.masteredAll', { count: total })}</h2>
           <p className="text-sm text-(--text-secondary) mt-1">
-            {state.settings.goal === 'memorize' ? 'Each one recognized and recalled.' : 'Every term answered correctly.'} Come back later to keep them fresh.
+            {state.settings.goal === 'memorize' ? t('quizlet.learn.completeMemorize') : t('quizlet.learn.completeCram')}
           </p>
         </div>
         <div className="grid grid-cols-3 gap-3">
           {[
-            { v: `${firstPct}%`, l: 'right first time' },
-            { v: state.asked, l: 'questions answered' },
-            { v: minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 6) / 10} h`, l: 'time studying' },
+            { v: `${firstPct}%`, l: t('quizlet.learn.rightFirstTime') },
+            { v: state.asked, l: t('quizlet.learn.questionsAnswered') },
+            { v: minutes < 60 ? t('quizlet.learn.minutesShort', { count: minutes }) : t('quizlet.learn.hoursShort', { count: Math.round(minutes / 6) / 10 }), l: t('quizlet.learn.timeStudying') },
           ].map(s => (
             <div key={s.l} className="rounded-xl bg-(--bg-tertiary) p-3 text-center">
               <p className="text-xl font-bold tabular-nums">{s.v}</p>
@@ -666,7 +672,7 @@ function LearnComplete({ state, byId, onAgain, onTest, onFlashcards }: {
         </div>
         {struggled.length > 0 && (
           <div>
-            <p className="text-xs font-semibold text-(--text-secondary) uppercase tracking-wider mb-2">Terms you missed most</p>
+            <p className="text-xs font-semibold text-(--text-secondary) uppercase tracking-wider mb-2">{t('quizlet.learn.termsMissedMost')}</p>
             <div className="space-y-1.5">
               {struggled.map(id => {
                 const cd = byId.get(id);
@@ -676,7 +682,7 @@ function LearnComplete({ state, byId, onAgain, onTest, onFlashcards }: {
                     <Html html={cd.front} className="flex-1 font-medium min-w-0" />
                     <div className="w-px self-stretch bg-white/10" />
                     <Html html={cd.back} className="flex-1 text-(--text-secondary) min-w-0" />
-                    <span className="text-[11px] text-orange-400 font-semibold shrink-0">{state.terms[id].wrong}× missed</span>
+                    <span className="text-[11px] text-orange-400 font-semibold shrink-0">{t('quizlet.learn.missedTimes', { count: state.terms[id].wrong })}</span>
                   </div>
                 );
               })}
@@ -684,9 +690,9 @@ function LearnComplete({ state, byId, onAgain, onTest, onFlashcards }: {
           </div>
         )}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <button onClick={onTest} className="btn btn-primary">Take a practice test</button>
-          <button onClick={onAgain} className="btn btn-secondary flex items-center justify-center gap-2"><RotateCcw className="w-4 h-4" /> Learn again</button>
-          <button onClick={onFlashcards} className="btn btn-secondary">Back to flashcards</button>
+          <button onClick={onTest} className="btn btn-primary">{t('quizlet.learn.takePracticeTest')}</button>
+          <button onClick={onAgain} className="btn btn-secondary flex items-center justify-center gap-2"><RotateCcw className="w-4 h-4" /> {t('quizlet.learn.learnAgain')}</button>
+          <button onClick={onFlashcards} className="btn btn-secondary">{t('quizlet.learn.backToFlashcards')}</button>
         </div>
       </div>
     </div>
@@ -697,31 +703,32 @@ function LearnSettingsPanel({ settings, write, onWriteChange, hasStarred, canPic
   settings: LearnSettings; write: boolean; onWriteChange: (v: boolean) => void; hasStarred: boolean; canPick: boolean; active: boolean;
   onChange: (p: Partial<LearnSettings>) => void; onClose: () => void; onRestart: () => void;
 }) {
+  const { t } = useTranslation();
   const typeRows: { key: QType; label: string; hint: string }[] = [
-    { key: 'flashcard', label: 'Flashcards', hint: 'Flip and rate yourself' },
-    { key: 'tf', label: 'True / False', hint: 'Is this pair a match?' },
-    { key: 'mc', label: 'Multiple choice', hint: 'Pick from four options' },
-    { key: 'written', label: 'Written', hint: 'Type the answer — used for mastery' },
+    { key: 'flashcard', label: t('quizlet.learn.type.flashcard'), hint: t('quizlet.learn.type.flashcardHint') },
+    { key: 'tf', label: t('quizlet.learn.type.tf'), hint: t('quizlet.learn.type.tfHint') },
+    { key: 'mc', label: t('quizlet.learn.type.mc'), hint: t('quizlet.learn.type.mcHint') },
+    { key: 'written', label: t('quizlet.learn.type.written'), hint: t('quizlet.learn.type.writtenHint') },
   ];
   const enabledCount = typeRows.filter(r => settings.types[r.key]).length;
   return (
-    <SidePanel title="Learn options" onClose={onClose}>
-      <SettingRow title="Write mode" hint="Type every answer — no multiple choice">
+    <SidePanel title={t('quizlet.learn.learnOptions')} onClose={onClose}>
+      <SettingRow title={t('quizlet.learn.writeMode')} hint={t('quizlet.learn.writeModeHint')}>
         <Toggle on={write} onChange={onWriteChange} />
       </SettingRow>
-      <SettingRow title="Goal" hint={settings.goal === 'memorize' ? 'Two correct answers per term' : 'One correct answer per term'}>
+      <SettingRow title={t('quizlet.learn.goal')} hint={settings.goal === 'memorize' ? t('quizlet.learn.goalMemorizeHint') : t('quizlet.learn.goalCramHint')}>
         <Segmented value={settings.goal} onChange={v => onChange({ goal: v })}
-          options={[{ value: 'memorize', label: 'Memorize' }, { value: 'cram', label: 'Cram' }]} />
+          options={[{ value: 'memorize', label: t('quizlet.learn.memorize') }, { value: 'cram', label: t('quizlet.learn.cram') }]} />
       </SettingRow>
-      <SettingRow title="Answer with">
+      <SettingRow title={t('quizlet.learn.answerWith')}>
         <Segmented value={settings.answerWith} onChange={v => onChange({ answerWith: v })}
-          options={[{ value: 'definition', label: 'Definition' }, { value: 'term', label: 'Term' }, { value: 'both', label: 'Both' }]} />
+          options={[{ value: 'definition', label: t('quizlet.definition') }, { value: 'term', label: t('quizlet.term') }, { value: 'both', label: t('quizlet.learn.both') }]} />
       </SettingRow>
       <div className={`p-6 space-y-4 transition-opacity ${write ? 'opacity-40 pointer-events-none' : ''}`}>
         <div>
-          <p className="font-medium text-sm">Question types</p>
+          <p className="font-medium text-sm">{t('quizlet.learn.questionTypes')}</p>
           <p className="text-xs text-(--text-secondary) mt-0.5">
-            {write ? 'Write mode asks only written questions.' : 'New terms start with recognition questions; familiar terms move on to written.'}
+            {write ? t('quizlet.learn.writeOnlyWritten') : t('quizlet.learn.recognitionFirst')}
           </p>
         </div>
         {typeRows.map(r => {
@@ -731,7 +738,7 @@ function LearnSettingsPanel({ settings, write, onWriteChange, hasStarred, canPic
             <div key={r.key} className="flex items-center justify-between gap-4">
               <div>
                 <p className="text-sm">{r.label}</p>
-                <p className="text-xs text-(--text-secondary)">{needsPool ? 'Needs at least 2 terms' : r.hint}</p>
+                <p className="text-xs text-(--text-secondary)">{needsPool ? t('quizlet.learn.needsTwoTerms') : r.hint}</p>
               </div>
               <Toggle on={on} disabled={needsPool || (on && enabledCount === 1)}
                 onChange={v => onChange({ types: { ...settings.types, [r.key]: v } })} />
@@ -739,32 +746,32 @@ function LearnSettingsPanel({ settings, write, onWriteChange, hasStarred, canPic
           );
         })}
       </div>
-      <SettingRow title="Grading" hint={
-        settings.grading === 'strict' ? 'Exact spelling and accents' :
-        settings.grading === 'moderate' ? 'Accepts accent slips and 1–2 letter typos, but shows you the fix' :
-        'Ignores accents and forgives bigger typos'}>
+      <SettingRow title={t('quizlet.learn.grading')} hint={
+        settings.grading === 'strict' ? t('quizlet.learn.gradingStrict') :
+        settings.grading === 'moderate' ? t('quizlet.learn.gradingModerate') :
+        t('quizlet.learn.gradingRelaxed')}>
         <Segmented value={settings.grading} onChange={v => onChange({ grading: v })}
-          options={[{ value: 'relaxed', label: 'Relaxed' }, { value: 'moderate', label: 'Moderate' }, { value: 'strict', label: 'Strict' }]} />
+          options={[{ value: 'relaxed', label: t('quizlet.learn.relaxed') }, { value: 'moderate', label: t('quizlet.learn.moderate') }, { value: 'strict', label: t('quizlet.learn.strict') }]} />
       </SettingRow>
-      <SettingRow title="Accept one of several answers" hint="For “to eat, to dine”, typing “to eat” is enough">
+      <SettingRow title={t('quizlet.learn.anyPart')} hint={t('quizlet.learn.anyPartHint')}>
         <Toggle on={settings.anyPart} onChange={v => onChange({ anyPart: v })} />
       </SettingRow>
-      <SettingRow title="Retype missed answers" hint="Type the correct answer before moving on">
+      <SettingRow title={t('quizlet.learn.retypeMissed')} hint={t('quizlet.learn.retypeMissedHint')}>
         <Toggle on={settings.retypeWrong} onChange={v => onChange({ retypeWrong: v })} />
       </SettingRow>
-      <SettingRow title="Study starred terms only" hint={hasStarred ? undefined : 'Star some terms first'}>
+      <SettingRow title={t('quizlet.learn.studyStarred')} hint={hasStarred ? undefined : t('quizlet.learn.starFirst')}>
         <Toggle on={settings.starredOnly} disabled={!hasStarred} onChange={v => onChange({ starredOnly: v })} />
       </SettingRow>
-      <SettingRow title="Shuffle terms">
+      <SettingRow title={t('quizlet.learn.shuffleTerms')}>
         <Toggle on={settings.shuffle} onChange={v => onChange({ shuffle: v })} />
       </SettingRow>
-      <SettingRow title="Terms per round">
+      <SettingRow title={t('quizlet.learn.termsPerRound')}>
         <Segmented value={String(settings.roundSize)} onChange={v => onChange({ roundSize: Number(v) })}
           options={['5', '7', '10'].map(v => ({ value: v, label: v }))} />
       </SettingRow>
       {active && (
         <div className="p-6">
-          <button className="text-sm text-(--accent) font-medium hover-underline" onClick={onRestart}>Restart Learn</button>
+          <button className="text-sm text-(--accent) font-medium hover-underline" onClick={onRestart}>{t('quizlet.learn.restartLearn')}</button>
         </div>
       )}
     </SidePanel>

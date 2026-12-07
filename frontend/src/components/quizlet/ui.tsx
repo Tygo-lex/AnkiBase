@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { sanitizeHtml } from '../../sanitize';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { X, Minus, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ACCENT_CHARS } from './shared';
 import { useSpring } from '../../hooks/useSpring';
@@ -113,12 +114,13 @@ export function Segmented<T extends string>({ value, options, onChange, size = '
 export function PrevNext({ label, onPrev, onNext, prevDisabled, nextDisabled }: {
   label: ReactNode; onPrev: () => void; onNext: () => void; prevDisabled?: boolean; nextDisabled?: boolean;
 }) {
+  const { t } = useTranslation();
   const btn = 'w-[26px] h-[26px] rounded-md flex items-center justify-center text-(--text-secondary) hover:text-white hover:bg-white/8 transition-colors disabled:opacity-30 disabled:hover:bg-transparent';
   return (
     <div className="inline-flex items-center h-8 p-[3px] rounded-lg bg-(--bg-tertiary)">
-      <button type="button" className={btn} onClick={onPrev} disabled={prevDisabled} aria-label="Previous"><ChevronLeft className="w-4 h-4" /></button>
+      <button type="button" className={btn} onClick={onPrev} disabled={prevDisabled} aria-label={t('quizlet.previous')}><ChevronLeft className="w-4 h-4" /></button>
       <span className="px-2 text-xs font-semibold tabular-nums">{label}</span>
-      <button type="button" className={btn} onClick={onNext} disabled={nextDisabled} aria-label="Next"><ChevronRight className="w-4 h-4" /></button>
+      <button type="button" className={btn} onClick={onNext} disabled={nextDisabled} aria-label={t('quizlet.next')}><ChevronRight className="w-4 h-4" /></button>
     </div>
   );
 }
@@ -137,22 +139,24 @@ export function SettingRow({ title, hint, children }: { title: string; hint?: st
 
 /** Number input with themed −/+ buttons instead of the browser's spinner. */
 export function Stepper({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (v: number) => void }) {
+  const { t } = useTranslation();
   const clamp = (v: number) => Math.max(min, Math.min(max, v));
   const btn = 'w-8 h-8 rounded-md flex items-center justify-center text-(--text-secondary) hover:text-white hover:bg-white/8 transition-colors disabled:opacity-30 disabled:hover:bg-transparent';
   return (
     <div className="inline-flex items-center rounded-lg bg-(--bg-tertiary) p-0.5">
-      <button type="button" className={btn} disabled={value <= min} onClick={() => onChange(clamp(value - 1))} aria-label="Fewer"><Minus className="w-3.5 h-3.5" /></button>
+      <button type="button" className={btn} disabled={value <= min} onClick={() => onChange(clamp(value - 1))} aria-label={t('quizlet.fewer')}><Minus className="w-3.5 h-3.5" /></button>
       <input type="text" inputMode="numeric" value={value}
         onChange={e => { const n = parseInt(e.target.value.replace(/\D/g, ''), 10); onChange(clamp(Number.isNaN(n) ? min : n)); }}
         onFocus={e => e.target.select()}
         className="w-12 bg-transparent text-center text-sm font-semibold tabular-nums outline-none" />
-      <button type="button" className={btn} disabled={value >= max} onClick={() => onChange(clamp(value + 1))} aria-label="More"><Plus className="w-3.5 h-3.5" /></button>
+      <button type="button" className={btn} disabled={value >= max} onClick={() => onChange(clamp(value + 1))} aria-label={t('quizlet.more')}><Plus className="w-3.5 h-3.5" /></button>
     </div>
   );
 }
 
 /** Right-hand slide-in settings panel, same look and open/close animation as the Flashcards options panel. */
 export function SidePanel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const { t } = useTranslation();
   const [closing, setClosing] = useState(false);
   const close = () => {
     if (closing) return;
@@ -167,7 +171,7 @@ export function SidePanel({ title, onClose, children }: { title: string; onClose
         onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between p-6 shrink-0" style={{ paddingTop: 'calc(1.5rem + var(--safe-top, env(safe-area-inset-top, 0px)))' }}>
           <h2 className="text-xl font-bold">{title}</h2>
-          <button className="icon-btn" onClick={close} title="Close"><X className="w-5 h-5" /></button>
+          <button className="icon-btn" onClick={close} title={t('quizlet.close')}><X className="w-5 h-5" /></button>
         </div>
         {children}
         <div style={{ paddingBottom: 'var(--safe-bottom, env(safe-area-inset-bottom, 0px))' }} />
@@ -179,6 +183,7 @@ export function SidePanel({ title, onClose, children }: { title: string; onClose
 
 /** Buttons that insert accented letters at the caret — Quizlet shows these for language sets. */
 export function AccentBar({ inputRef, onInsert }: { inputRef: RefObject<HTMLInputElement | null>; onInsert: (next: string) => void }) {
+  const { t } = useTranslation();
   const insert = (ch: string, upper: boolean) => {
     const el = inputRef.current;
     if (!el) return;
@@ -193,7 +198,7 @@ export function AccentBar({ inputRef, onInsert }: { inputRef: RefObject<HTMLInpu
     });
   };
   return (
-    <div className="flex flex-wrap gap-1" title="Shift-click for uppercase">
+    <div className="flex flex-wrap gap-1" title={t('quizlet.shiftUppercase')}>
       {ACCENT_CHARS.map(ch => (
         <button key={ch} type="button" tabIndex={-1}
           onMouseDown={e => { e.preventDefault(); insert(ch, e.shiftKey); }}

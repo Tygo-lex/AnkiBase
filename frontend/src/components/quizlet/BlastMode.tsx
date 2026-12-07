@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18n from 'i18next';
 import { Heart, Trophy, RotateCcw, Zap } from 'lucide-react';
 import BlastIcon from '../../assets/icons/brand-blast.svg?react';
 import { quizlet, type QuizletCard } from '../../api';
@@ -24,6 +26,7 @@ interface BlastSaved { best: number }
 interface View { wave: Wave | null; score: number; lives: number; remaining: number; message: string | null }
 
 export function BlastMode({ deckId, cards, onReviewed }: { deckId: number; cards: QuizletCard[]; onReviewed: () => void }) {
+  const { t } = useTranslation();
   const [phase, setPhase] = useState<'start' | 'play' | 'over'>('start');
   const [speed, setSpeed] = useState<Speed>('normal');
   const [choices, setChoices] = useState(4);
@@ -123,7 +126,7 @@ export function BlastMode({ deckId, cards, onReviewed }: { deckId: number; cards
           st.misses += 1;
           st.missed.set(st.wave.cardId, (st.missed.get(st.wave.cardId) ?? 0) + 1);
           quizlet.review(deckId, st.wave.cardId, 1).then(() => reviewed.current()).catch(() => {});
-          st.message = `Missed! It was “${stripHtml(target.html).slice(0, 40)}”`;
+          st.message = i18n.t('quizlet.blast.missed', { answer: stripHtml(target.html).slice(0, 40) });
           st.messageUntil = Date.now() + 1600;
           st.wave = null;
           st.nextWaveAt = Date.now() + 700;
@@ -157,7 +160,7 @@ export function BlastMode({ deckId, cards, onReviewed }: { deckId: number; cards
       st.speedMul = Math.min(1.8, st.speedMul + 0.03);
       st.wave.asteroids.forEach(x => { x.state = x === a ? 'boom' : 'hit'; });
       quizlet.review(deckId, st.wave.cardId, 2).then(() => reviewed.current()).catch(() => {});
-      st.message = mult > 1 ? `+${POINTS * mult} · ${mult}× streak!` : `+${POINTS}`;
+      st.message = mult > 1 ? i18n.t('quizlet.blast.streak', { points: POINTS * mult, mult }) : `+${POINTS}`;
       st.messageUntil = Date.now() + 900;
       const done = st.wave;
       setTimeout(() => { if (g.current.wave === done) { g.current.wave = null; g.current.nextWaveAt = Date.now() + 250; } }, 350);
@@ -187,7 +190,7 @@ export function BlastMode({ deckId, cards, onReviewed }: { deckId: number; cards
   });
 
   if (cards.length < 3) {
-    return <div className="card text-center py-12 text-(--text-secondary)">Blast needs at least 3 terms.</div>;
+    return <div className="card text-center py-12 text-(--text-secondary)">{t('quizlet.blast.needThree')}</div>;
   }
 
   if (phase === 'start' || phase === 'over') {
@@ -195,24 +198,24 @@ export function BlastMode({ deckId, cards, onReviewed }: { deckId: number; cards
       <div className="card space-y-6 py-8">
         {phase === 'over' && result ? (
           <div className="text-center space-y-2">
-            <p className="text-xs uppercase tracking-wider text-(--text-secondary) font-semibold">Game over</p>
-            <h2 className="text-2xl font-bold">{result.newBest ? 'New high score!' : 'Good game!'}</h2>
+            <p className="text-xs uppercase tracking-wider text-(--text-secondary) font-semibold">{t('quizlet.blast.gameOver')}</p>
+            <h2 className="text-2xl font-bold">{result.newBest ? t('quizlet.blast.newHighScore') : t('quizlet.blast.goodGame')}</h2>
             <p className="text-5xl font-bold tabular-nums">{result.score.toLocaleString()}</p>
-            <p className="text-sm text-(--text-secondary)">{result.hits} blasted · {result.misses} got away</p>
+            <p className="text-sm text-(--text-secondary)">{t('quizlet.blast.summary', { hits: result.hits, misses: result.misses })}</p>
           </div>
         ) : (
           <div className="text-center space-y-3">
             <BlastIcon className="w-14 h-14 mx-auto" style={{ color: 'rgba(var(--accent-rgb), 0.6)' }} />
-            <h2 className="text-2xl font-bold">Blast</h2>
+            <h2 className="text-2xl font-bold">{t('quizlet.blast.title')}</h2>
             <p className="text-sm text-(--text-secondary) max-w-sm mx-auto">
-              Answers fall as asteroids. Blast the one that matches the prompt. Wrong hits cost {WRONG_POINTS} points, and if the right one gets past you, you lose a life.
+              {t('quizlet.blast.intro', { points: WRONG_POINTS })}
             </p>
           </div>
         )}
-        {best != null && <p className="text-sm text-center text-(--text-secondary) flex items-center justify-center gap-1.5"><Trophy className="w-4 h-4 text-yellow-400" /> High score: <span className="text-white font-semibold">{best.toLocaleString()}</span></p>}
+        {best != null && <p className="text-sm text-center text-(--text-secondary) flex items-center justify-center gap-1.5"><Trophy className="w-4 h-4 text-yellow-400" /> {t('quizlet.blast.highScore')} <span className="text-white font-semibold">{best.toLocaleString()}</span></p>}
         {result && result.review.length > 0 && (
           <div>
-            <p className="text-xs font-semibold text-(--text-secondary) uppercase tracking-wider mb-2">Worth reviewing</p>
+            <p className="text-xs font-semibold text-(--text-secondary) uppercase tracking-wider mb-2">{t('quizlet.blast.worthReviewing')}</p>
             <div className="space-y-1.5">
               {result.review.map(id => {
                 const c = cards.find(x => x.id === id);
@@ -228,18 +231,18 @@ export function BlastMode({ deckId, cards, onReviewed }: { deckId: number; cards
           </div>
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 max-w-lg mx-auto text-sm">
-          <label className="flex items-center justify-between gap-3">Speed
-            <Segmented value={speed} onChange={setSpeed} options={[{ value: 'slow', label: 'Slow' }, { value: 'normal', label: 'Normal' }, { value: 'fast', label: 'Fast' }]} /></label>
-          <label className="flex items-center justify-between gap-3">Choices
+          <label className="flex items-center justify-between gap-3">{t('quizlet.blast.speed')}
+            <Segmented value={speed} onChange={setSpeed} options={[{ value: 'slow', label: t('quizlet.blast.slow') }, { value: 'normal', label: t('quizlet.blast.normal') }, { value: 'fast', label: t('quizlet.blast.fast') }]} /></label>
+          <label className="flex items-center justify-between gap-3">{t('quizlet.blast.choices')}
             <Segmented value={String(choices)} onChange={v => setChoices(Number(v))} options={['3', '4', '5'].map(v => ({ value: v, label: v }))} /></label>
-          <label className="flex items-center justify-between gap-3">Time
+          <label className="flex items-center justify-between gap-3">{t('quizlet.blast.time')}
             <Segmented value={String(duration)} onChange={v => setDuration(Number(v))} options={[{ value: '60', label: '1m' }, { value: '120', label: '2m' }, { value: '180', label: '3m' }]} /></label>
-          <label className="flex items-center justify-between gap-3">Blast the
-            <Segmented value={answerWith} onChange={setAnswerWith} options={[{ value: 'definition', label: 'Def.' }, { value: 'term', label: 'Term' }, { value: 'both', label: 'Both' }]} /></label>
+          <label className="flex items-center justify-between gap-3">{t('quizlet.blast.blastThe')}
+            <Segmented value={answerWith} onChange={setAnswerWith} options={[{ value: 'definition', label: t('quizlet.blast.defShort') }, { value: 'term', label: t('quizlet.blast.termShort') }, { value: 'both', label: t('quizlet.blast.both') }]} /></label>
         </div>
         <div className="text-center">
           <button onClick={start} className="btn btn-primary px-10 inline-flex items-center gap-2">
-            {phase === 'over' ? <><RotateCcw className="w-4 h-4" /> Play again</> : 'Start game'}
+            {phase === 'over' ? <><RotateCcw className="w-4 h-4" /> {t('quizlet.blast.playAgain')}</> : t('quizlet.blast.startGame')}
           </button>
         </div>
       </div>
@@ -276,7 +279,7 @@ export function BlastMode({ deckId, cards, onReviewed }: { deckId: number; cards
         )}
       </div>
       <div className="card text-center" style={{ padding: '1rem' }}>
-        <p className="text-[11px] uppercase tracking-wider text-(--text-secondary) mb-1">Blast the matching {wave?.side === 'term' ? 'term' : 'definition'}</p>
+        <p className="text-[11px] uppercase tracking-wider text-(--text-secondary) mb-1">{wave?.side === 'term' ? t('quizlet.blast.promptTerm') : t('quizlet.blast.promptDefinition')}</p>
         {prompt && wave ? <Html html={promptOf(prompt, wave.side)} className="text-xl font-bold leading-snug" /> : <p className="text-xl font-bold opacity-30">…</p>}
       </div>
       <style>{`

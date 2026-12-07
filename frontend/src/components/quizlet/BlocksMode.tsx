@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { Trophy, RotateCcw, RefreshCw, Check, X } from 'lucide-react';
 import BlocksIcon from '../../assets/icons/brand-blocks.svg?react';
 import { quizlet, type QuizletCard } from '../../api';
@@ -58,6 +59,7 @@ function newPieces(): Piece[] {
 interface Question { card: QuizletCard; side: Side; options: QuizletCard[] }
 
 export function BlocksMode({ deckId, cards, onReviewed }: { deckId: number; cards: QuizletCard[]; onReviewed: () => void }) {
+  const { t } = useTranslation();
   const [phase, setPhase] = useState<'start' | 'play' | 'over'>('start');
   const [grid, setGrid] = useState<Grid>(emptyGrid);
   const [pieces, setPieces] = useState<Piece[]>([]);
@@ -199,7 +201,7 @@ export function BlocksMode({ deckId, cards, onReviewed }: { deckId: number; card
   }, [drag, dragPiece, selected, hover, pieces, grid, cellPx]);
 
   if (cards.length < 2) {
-    return <div className="card text-center py-12 text-(--text-secondary)">Blocks needs at least 2 terms.</div>;
+    return <div className="card text-center py-12 text-(--text-secondary)">{t('quizlet.blocks.needTwo')}</div>;
   }
 
   if (phase !== 'play') {
@@ -207,23 +209,23 @@ export function BlocksMode({ deckId, cards, onReviewed }: { deckId: number; card
       <div className="card text-center space-y-5 py-10">
         {phase === 'over' ? (
           <>
-            <p className="text-xs uppercase tracking-wider text-(--text-secondary) font-semibold">No more moves</p>
-            <h2 className="text-2xl font-bold">{best === score && score > 0 ? 'New high score!' : 'Game over'}</h2>
+            <p className="text-xs uppercase tracking-wider text-(--text-secondary) font-semibold">{t('quizlet.blocks.noMoreMoves')}</p>
+            <h2 className="text-2xl font-bold">{best === score && score > 0 ? t('quizlet.blocks.newHighScore') : t('quizlet.blocks.gameOver')}</h2>
             <p className="text-5xl font-bold tabular-nums">{score.toLocaleString()}</p>
-            <p className="text-sm text-(--text-secondary)">{lines} lines cleared · {qStats.right}/{qStats.asked} questions right</p>
+            <p className="text-sm text-(--text-secondary)">{t('quizlet.blocks.summary', { lines, right: qStats.right, asked: qStats.asked })}</p>
           </>
         ) : (
           <>
             <BlocksIcon className="w-14 h-14 mx-auto" style={{ color: 'rgba(var(--accent-rgb), 0.6)' }} />
-            <h2 className="text-2xl font-bold">Blocks</h2>
+            <h2 className="text-2xl font-bold">{t('quizlet.blocks.title')}</h2>
             <p className="text-sm text-(--text-secondary) max-w-sm mx-auto">
-              Drag pieces onto the board to fill rows and columns. Placed all three? Answer a question to earn three more. The game ends when nothing fits.
+              {t('quizlet.blocks.intro')}
             </p>
           </>
         )}
-        {best != null && <p className="text-sm text-(--text-secondary) flex items-center justify-center gap-1.5"><Trophy className="w-4 h-4 text-yellow-400" /> High score: <span className="text-white font-semibold">{best.toLocaleString()}</span></p>}
+        {best != null && <p className="text-sm text-(--text-secondary) flex items-center justify-center gap-1.5"><Trophy className="w-4 h-4 text-yellow-400" /> {t('quizlet.blocks.highScore')} <span className="text-white font-semibold">{best.toLocaleString()}</span></p>}
         <button onClick={start} className="btn btn-primary px-10 inline-flex items-center gap-2">
-          {phase === 'over' ? <><RotateCcw className="w-4 h-4" /> Play again</> : 'Start game'}
+          {phase === 'over' ? <><RotateCcw className="w-4 h-4" /> {t('quizlet.blocks.playAgain')}</> : t('quizlet.blocks.startGame')}
         </button>
       </div>
     );
@@ -233,8 +235,8 @@ export function BlocksMode({ deckId, cards, onReviewed }: { deckId: number; card
     <div className="space-y-4 select-none touch-none">
       <div className="flex items-center justify-between">
         <span className="text-2xl font-bold tabular-nums">{score.toLocaleString()}</span>
-        <span className="text-sm text-(--text-secondary)">{lines} lines</span>
-        <button onClick={() => gameOver(score)} className="text-sm text-(--text-secondary) hover-accent">End game</button>
+        <span className="text-sm text-(--text-secondary)">{t('quizlet.blocks.lines', { count: lines })}</span>
+        <button onClick={() => gameOver(score)} className="text-sm text-(--text-secondary) hover-accent">{t('quizlet.blocks.endGame')}</button>
       </div>
 
       <div ref={gridRef} className="grid gap-[3px] p-[3px] rounded-xl bg-(--bg-tertiary) mx-auto w-full max-w-md aspect-square"
@@ -276,7 +278,7 @@ export function BlocksMode({ deckId, cards, onReviewed }: { deckId: number; card
           );
         })}
       </div>
-      <p className="text-xs text-center text-(--text-secondary)">Drag a piece onto the board, or tap a piece and then a square.</p>
+      <p className="text-xs text-center text-(--text-secondary)">{t('quizlet.blocks.dragHint')}</p>
 
       {drag && dragPiece && createPortal(
         <div className="fixed pointer-events-none z-[300]" style={{ left: drag.x - drag.grabC * cellPx - cellPx / 2, top: drag.y - LIFT - drag.grabR * cellPx - cellPx / 2 }}>
@@ -289,8 +291,8 @@ export function BlocksMode({ deckId, cards, onReviewed }: { deckId: number; card
         <div className="fixed inset-0 z-[150] bg-black/60 flex items-center justify-center p-4">
           <div className="bg-(--bg-secondary) rounded-xl max-w-lg w-full p-6 space-y-4 section-summary-in">
             <div className="flex items-center justify-between">
-              <p className="text-xs uppercase tracking-wider text-(--text-secondary) font-semibold">Answer to earn 3 more pieces</p>
-              <button onClick={askQuestion} disabled={picked != null} title="Try a different question" className="icon-btn disabled:opacity-30"><RefreshCw className="w-4 h-4" /></button>
+              <p className="text-xs uppercase tracking-wider text-(--text-secondary) font-semibold">{t('quizlet.blocks.answerToEarn')}</p>
+              <button onClick={askQuestion} disabled={picked != null} title={t('quizlet.blocks.differentQuestion')} className="icon-btn disabled:opacity-30"><RefreshCw className="w-4 h-4" /></button>
             </div>
             <Html html={promptOf(question.card, question.side)} className="text-xl font-semibold leading-snug" />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -309,7 +311,7 @@ export function BlocksMode({ deckId, cards, onReviewed }: { deckId: number; card
               })}
             </div>
             {picked != null && picked !== question.card.id && (
-              <button onClick={askQuestion} className="btn btn-primary w-full">Try another question</button>
+              <button onClick={askQuestion} className="btn btn-primary w-full">{t('quizlet.blocks.tryAnother')}</button>
             )}
           </div>
         </div>,
