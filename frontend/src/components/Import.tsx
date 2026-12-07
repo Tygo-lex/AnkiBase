@@ -6,6 +6,7 @@ import { importDeck, maker, quizlet, studygo } from '../api';
 import { hasServer, useAppStatus } from '../native';
 
 function AnkiUrlImport() {
+  const { t } = useTranslation();
   const [url, setUrl] = useState('');
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<{ success: boolean; message: string } | null>(null);
@@ -21,7 +22,7 @@ function AnkiUrlImport() {
       setResult({ success: true, message: data.message });
       setUrl('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Import failed');
+      setError(e instanceof Error ? e.message : t('import.failed'));
     } finally {
       setImporting(false);
     }
@@ -34,8 +35,8 @@ function AnkiUrlImport() {
           <Link className="w-4 h-4 text-(--accent)" />
         </div>
         <div>
-          <h3 className="font-semibold">Import from AnkiWeb</h3>
-          <p className="text-sm text-(--text-secondary)">Paste a shared deck link to download and import directly</p>
+          <h3 className="font-semibold">{t('import.fromAnkiWeb')}</h3>
+          <p className="text-sm text-(--text-secondary)">{t('import.fromAnkiWebHint')}</p>
         </div>
       </div>
 
@@ -54,14 +55,14 @@ function AnkiUrlImport() {
           disabled={importing || !url.trim()}
         >
           {importing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-          {importing ? 'Importing...' : 'Import'}
+          {importing ? t('import.importingDots') : t('import.importBtn')}
         </button>
       </div>
 
       {importing && (
         <p className="text-sm text-(--text-secondary) flex items-center gap-2">
           <Loader2 className="w-3 h-3 animate-spin" />
-          Opening deck page and downloading — large decks may take a minute...
+          {t('import.openingDeck')}
         </p>
       )}
 
@@ -93,6 +94,7 @@ interface ImportState {
 type QuizletCard = { front: string; back: string; image?: string | null };
 
 function QuizletImport() {
+  const { t } = useTranslation();
   const [url, setUrl] = useState('');
   const [scraping, setScraping] = useState(false);
   const [preview, setPreview] = useState<{ title: string; cards: QuizletCard[] } | null>(null);
@@ -114,7 +116,7 @@ function QuizletImport() {
       setPreview(data);
       setDeckName(data.title);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to fetch Quizlet deck');
+      setError(e instanceof Error ? e.message : t('import.scrapeFailed'));
     } finally {
       setScraping(false);
     }
@@ -153,11 +155,11 @@ function QuizletImport() {
         term: c.front, definition: c.back,
         definition_image: c.image?.startsWith('data:') ? c.image : null,
       })), [], false);
-      setResult({ success: true, message: `Saved "${deckName}" (${cards.length} cards) as an Anki deck` });
+      setResult({ success: true, message: t('import.savedAs', { name: deckName, count: cards.length }) });
       setPreview(null);
       setUrl('');
     } catch (e) {
-      setResult({ success: false, message: e instanceof Error ? e.message : 'Import failed' });
+      setResult({ success: false, message: e instanceof Error ? e.message : t('import.failed') });
     } finally {
       setImporting(false);
     }
@@ -170,8 +172,8 @@ function QuizletImport() {
           <span className="text-white font-bold text-sm">Q</span>
         </div>
         <div>
-          <h3 className="font-semibold">Import from Quizlet or StudyGo</h3>
-          <p className="text-sm text-(--text-secondary)">Paste a Quizlet or StudyGo link; it becomes an Anki deck</p>
+          <h3 className="font-semibold">{t('import.fromQuizlet')}</h3>
+          <p className="text-sm text-(--text-secondary)">{t('import.fromQuizletHint')}</p>
         </div>
       </div>
 
@@ -190,14 +192,14 @@ function QuizletImport() {
           disabled={scraping || !url.trim()}
         >
           {scraping ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link className="w-4 h-4" />}
-          {scraping ? 'Fetching...' : 'Preview'}
+          {scraping ? t('import.fetching') : t('import.preview')}
         </button>
       </div>
 
       {scraping && (
         <p className="text-sm text-(--text-secondary) flex items-center gap-2">
           <Loader2 className="w-3 h-3 animate-spin" />
-          Loading deck — large decks may take 30–60 seconds...
+          {t('import.loadingDeck')}
         </p>
       )}
 
@@ -210,10 +212,10 @@ function QuizletImport() {
 
       {preview && (
         <div className="space-y-3">
-          <span className="text-sm text-(--text-secondary)">{preview.cards.length} cards found</span>
+          <span className="text-sm text-(--text-secondary)">{t('import.cardsFound', { count: preview.cards.length })}</span>
 
           <div>
-            <label className="block text-sm text-(--text-secondary) mb-1">Deck name</label>
+            <label className="block text-sm text-(--text-secondary) mb-1">{t('import.deckName')}</label>
             <input
               className="input w-full"
               value={deckName}
@@ -228,9 +230,9 @@ function QuizletImport() {
               <table className="w-full text-sm">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-(--bg-tertiary) text-(--text-secondary)">
-                    {hasImages && <th className="px-3 py-2 text-left w-10">Img</th>}
-                    <th className="px-3 py-2 text-left">Front</th>
-                    <th className="px-3 py-2 text-left">Back</th>
+                    {hasImages && <th className="px-3 py-2 text-left w-10">{t('import.img')}</th>}
+                    <th className="px-3 py-2 text-left">{t('import.front')}</th>
+                    <th className="px-3 py-2 text-left">{t('import.back')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -261,7 +263,7 @@ function QuizletImport() {
               <div className="flex items-center justify-between text-xs text-(--text-secondary)">
                 <span className="flex items-center gap-1.5">
                   <Loader2 className="w-3 h-3 animate-spin" />
-                  Downloading images...
+                  {t('import.downloadingImages')}
                 </span>
                 <span>{imgDownload.done} / {imgDownload.total}</span>
               </div>
@@ -281,10 +283,10 @@ function QuizletImport() {
           >
             {importing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
             {imgDownload
-              ? `Downloading images ${imgDownload.done}/${imgDownload.total}...`
+              ? t('import.downloadingImagesN', { done: imgDownload.done, total: imgDownload.total })
               : importing
-              ? 'Saving...'
-              : `Save ${preview.cards.length} cards to Quizlet Decks`}
+              ? t('import.saving')
+              : t('import.saveToQuizlet', { count: preview.cards.length })}
           </button>
         </div>
       )}
@@ -397,7 +399,7 @@ function AnkiImport() {
     } catch (err) {
       setResult({
         success: false,
-        message: err instanceof Error ? err.message : 'Import failed',
+        message: err instanceof Error ? err.message : t('import.failed'),
       });
       // Clear localStorage on error
       localStorage.removeItem('ankibase-import-state');
@@ -591,12 +593,13 @@ function AnkiImport() {
 }
 
 function QuizletBrowse() {
+  const { t } = useTranslation();
   return (
     <>
       <div className="card">
-        <h3 className="font-semibold mb-3">Browse Quizlet</h3>
+        <h3 className="font-semibold mb-3">{t('import.browseQuizlet')}</h3>
         <p className="text-(--text-secondary) text-sm mb-4">
-          Search Quizlet for decks on any topic, then paste the deck link above to import.
+          {t('import.browseQuizletHint')}
         </p>
         <a
           href="https://quizlet.com/search"
@@ -605,17 +608,17 @@ function QuizletBrowse() {
           className="btn btn-secondary inline-flex items-center gap-2"
         >
           <ExternalLink className="w-4 h-4" />
-          Search Quizlet Decks
+          {t('import.searchQuizlet')}
         </a>
       </div>
 
       <div className="card">
-        <h3 className="font-semibold mb-3">How to Import</h3>
+        <h3 className="font-semibold mb-3">{t('import.howTo')}</h3>
         <ol className="list-decimal list-inside space-y-2 text-(--text-secondary) text-sm">
-          <li>Search for a deck on Quizlet using the link above</li>
-          <li>Open the deck page and copy its URL</li>
-          <li>Paste it in the import field above and click Preview</li>
-          <li>Review the cards, then click Save to import them</li>
+          <li>{t('import.qStep1')}</li>
+          <li>{t('import.qStep2')}</li>
+          <li>{t('import.qStep3')}</li>
+          <li>{t('import.qStep4')}</li>
         </ol>
       </div>
     </>
