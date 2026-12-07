@@ -12,7 +12,7 @@ RUN npm run build
 
 FROM python:3.11-slim-bookworm
 ARG VERSION=unknown
-LABEL org.opencontainers.image.source=https://github.com/Macro002/AnkiBase
+LABEL org.opencontainers.image.source=https://github.com/Tygo-lex/AnkiBase
 ENV PYTHONUNBUFFERED=1 \
     ANKIBASE_DOCKER=1 \
     ANKIBASE_DB=/data/ankibase.db \
