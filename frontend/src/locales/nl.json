@@ -133,7 +133,7 @@
     "downloadingImages": "Afbeeldingen downloaden...",
     "downloadingImagesN": "Afbeeldingen downloaden {{done}}/{{total}}...",
     "saving": "Opslaan...",
-    "saveToQuizlet": "{{count}} kaarten opslaan in Quizlet-decks",
+    "saveToQuizlet": "{{count}} kaarten opslaan als Anki-deck",
     "scrapeFailed": "Quizlet-deck ophalen mislukt",
     "savedAs": "\"{{name}}\" ({{count}} kaarten) opgeslagen als Anki-deck",
     "browseQuizlet": "Blader door Quizlet",

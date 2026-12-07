@@ -134,7 +134,7 @@
     "downloadingImages": "Downloading images...",
     "downloadingImagesN": "Downloading images {{done}}/{{total}}...",
     "saving": "Saving...",
-    "saveToQuizlet": "Save {{count}} cards to Quizlet Decks",
+    "saveToQuizlet": "Save {{count}} cards as an Anki deck",
     "scrapeFailed": "Failed to fetch Quizlet deck",
     "savedAs": "Saved \"{{name}}\" ({{count}} cards) as an Anki deck",
     "browseQuizlet": "Browse Quizlet",

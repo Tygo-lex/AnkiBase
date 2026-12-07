@@ -2353,6 +2353,22 @@ class MakerNoteUpdate(BaseModel):
     tags: list[str] = []
 
 
+async def _basic_model(client: AnkiConnectClient, reverse: bool = False) -> tuple[str, list[str]]:
+    """Anki's front/back note type and its field names. Collections made in another language call it
+    differently (Basis, Einfach, ...), so fall back to the first plain two-field type."""
+    models = await client.get_model_names()
+    wanted = "Basic (and reversed card)" if reverse else "Basic"
+    if wanted in models:
+        return wanted, await client.get_model_field_names(wanted)
+    plain = [m for m in models if not any(x in m.lower() for x in ("cloze", "occlusion", "type"))]
+    is_reversed = lambda m: any(x in m.lower() for x in ("revers", "omgekeerd", "umgekehrt", "invers"))
+    for m in sorted(plain, key=lambda m: (is_reversed(m) != reverse, len(m))):
+        fields = await client.get_model_field_names(m)
+        if len(fields) == 2:
+            return m, fields
+    raise HTTPException(status_code=400, detail="No note type with a front and back field found")
+
+
 async def _maker_ensure_deck(client: AnkiConnectClient, deck_name: str):
     if deck_name not in await client.get_deck_names():
         await client.create_deck(deck_name)
@@ -2383,7 +2399,7 @@ async def maker_save_simple(deck_name: str, request: MakerSimpleRequest, client:
         await _maker_ensure_deck(client, deck_name)
         if request.deleted:
             await client.delete_notes(request.deleted)
-        model = "Basic (and reversed card)" if request.reverse else "Basic"
+        model, model_fields = await _basic_model(client, request.reverse)
         ids = []
         for row in request.rows:
             term = await _maker_with_image(client, row.term, row.term_image)
@@ -2394,7 +2410,7 @@ async def maker_save_simple(deck_name: str, request: MakerSimpleRequest, client:
                 await client.update_note_fields(row.note_id, {front: term, back: definition})
                 ids.append(row.note_id)
             else:
-                front, back = (await client.get_model_field_names(model))[:2]
+                front, back = model_fields[:2]
                 ids.append(await client.add_note(deck_name, model, {front: term, back: definition}, allow_duplicate=True))
         return {"note_ids": ids}
     except AnkiError as e:
@@ -2439,7 +2455,7 @@ async def quizlet_migrate_to_anki(client: AnkiConnectClient = Depends(get_anki_c
             name = f"{name} (Quizlet)"
         try:
             await _maker_ensure_deck(client, name)
-            front, back = (await client.get_model_field_names("Basic"))[:2]
+            model, (front, back) = await _basic_model(client)
             async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as http:
                 for card in deck["cards"]:
                     image = card.get("image")
@@ -2450,7 +2466,7 @@ async def quizlet_migrate_to_anki(client: AnkiConnectClient = Depends(get_anki_c
                         except httpx.HTTPError:
                             image = None
                     definition = await _maker_with_image(client, card["back"], image)
-                    await client.add_note(name, "Basic", {front: card["front"], back: definition}, allow_duplicate=True)
+                    await client.add_note(name, model, {front: card["front"], back: definition}, allow_duplicate=True)
             delete_quizlet_deck(deck["id"])
             existing.add(name)
             done.append({"title": deck["title"], "deck": name, "cards": len(deck["cards"])})
