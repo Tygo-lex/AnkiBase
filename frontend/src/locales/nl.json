@@ -1425,7 +1425,8 @@
     "practise": "{{deck}} oefenen",
     "attach": "Bestanden toevoegen",
     "placeholder": "Bijv. \"Maak kaarten van de Franse woorden op deze pagina's\"",
-    "defaultPrompt": "Maak term/definitie-kaarten van deze bestanden."
+    "defaultPrompt": "Maak term/definitie-kaarten van deze bestanden.",
+    "dropHere": "Zet bestanden hier neer"
   },
   "aiLinks": {
     "title": "AI-accounts",

@@ -1425,7 +1425,8 @@
     "practise": "Practise {{deck}}",
     "attach": "Attach files",
     "placeholder": "E.g. \"Make cards of the French words on these pages\"",
-    "defaultPrompt": "Make term/definition cards from these files."
+    "defaultPrompt": "Make term/definition cards from these files.",
+    "dropHere": "Drop files here"
   },
   "aiLinks": {
     "title": "AI accounts",

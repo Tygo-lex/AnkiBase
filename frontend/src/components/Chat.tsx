@@ -17,6 +17,7 @@ export function Chat() {
   const [conversation, setConversation] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
@@ -74,7 +75,16 @@ export function Chat() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto flex flex-col h-[calc(100dvh-8rem)]">
+    <div className={`max-w-3xl mx-auto flex flex-col h-[calc(100dvh-8rem)] relative rounded-xl ${dragging ? 'ring-2 ring-(--accent)' : ''}`}
+      onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
+      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
+      onDrop={e => { e.preventDefault(); setDragging(false); setFiles(f => [...f, ...Array.from(e.dataTransfer.files)]); }}
+      onPaste={e => { const pasted = Array.from(e.clipboardData.files); if (pasted.length) { e.preventDefault(); setFiles(f => [...f, ...pasted]); } }}>
+      {dragging && (
+        <div className="absolute inset-0 z-20 rounded-xl bg-(--bg-primary)/80 flex items-center justify-center text-lg font-semibold pointer-events-none">
+          {t('chat.dropHere')}
+        </div>
+      )}
       <div className="flex items-center gap-3 pb-3">
         <h1 className="text-2xl font-bold flex-1">{t('chat.title')}</h1>
         <select className="input w-auto" value={provider} onChange={e => setProvider(e.target.value as AiProvider)} disabled={busy}>
