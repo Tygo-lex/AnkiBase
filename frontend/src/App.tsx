@@ -18,6 +18,7 @@ import { Reading } from './components/Reading';
 import { Import } from './components/Import';
 import { QuizletStudy } from './components/QuizletStudy';
 import { DeckMaker } from './components/maker/DeckMaker';
+import { Chat } from './components/Chat';
 import { Settings } from './pages/Settings';
 import { Setup } from './pages/Setup';
 import { NotFound } from './components/NotFound';
@@ -92,6 +93,7 @@ function App() {
           <Route path="quizlet/:id/study" element={<QuizletStudy />} />
           <Route path="story" element={<Story />} />
           <Route path="reading" element={<Reading />} />
+          <Route path="chat" element={<Chat />} />
           <Route path="maker" element={<DeckMaker />} />
           <Route path="maker/:deck" element={<DeckMaker key="edit" />} />
           <Route path="settings" element={<Settings />} />

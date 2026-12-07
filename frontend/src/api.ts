@@ -810,6 +810,45 @@ export const studygo = {
     }),
 };
 
+export type AiProvider = 'claude' | 'codex';
+export type ChatEvent =
+  | { type: 'text'; text: string }
+  | { type: 'tool'; name: string }
+  | { type: 'deck'; deck: string; added: number }
+  | { type: 'done'; conversation_id: string }
+  | { type: 'error'; message: string };
+
+/** Linking your own Claude/ChatGPT subscription, and chatting with it to make decks (cards via AnkiBase's MCP tools). */
+export const ai = {
+  links: () => fetchAPI<Record<AiProvider, boolean>>('/ai/links'),
+  linkClaude: (token: string) => fetchAPI<{ success: boolean }>('/ai/links/claude', { method: 'PUT', body: JSON.stringify({ token }) }),
+  startCodex: () => fetchAPI<{ url: string; code: string }>('/ai/links/codex/start', { method: 'POST' }),
+  codexStatus: () => fetchAPI<{ linked: boolean }>('/ai/links/codex/status'),
+  unlink: (provider: AiProvider) => fetchAPI<{ success: boolean }>(`/ai/links/${provider}`, { method: 'DELETE' }),
+  /** Streams server-sent events; resolves when the stream ends. */
+  chat: async (form: FormData, onEvent: (e: ChatEvent) => void, signal?: AbortSignal) => {
+    const res = await fetch(`${API_BASE}/ai/chat`, { method: 'POST', body: form, credentials: 'include', signal });
+    if (!res.ok || !res.body) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(typeof body.detail === 'string' ? body.detail : `Request failed (${res.status})`);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const parts = buf.split('\n\n');
+      buf = parts.pop() ?? '';
+      for (const part of parts) {
+        const data = part.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('');
+        if (data) onEvent(JSON.parse(data) as ChatEvent);
+      }
+    }
+  },
+};
+
 export const quizlet = {
   search: (q: string) =>
     fetchAPI<{ results: QuizletSearchResult[] }>(`/quizlet/search?${new URLSearchParams({ q })}`),

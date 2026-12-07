@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate, Link, useLocation } from 'react-router-dom';
-import { BookOpen, Search, Sparkles, RefreshCw, LogOut, Layers, X, Upload, BarChart3, Library, Menu, Settings, CheckCircle, AlertCircle, CloudOff, ChevronDown } from 'lucide-react';
+import { BookOpen, Search, Sparkles, RefreshCw, LogOut, Layers, X, Upload, BarChart3, Library, Menu, Settings, CheckCircle, MessageSquare, AlertCircle, CloudOff, ChevronDown } from 'lucide-react';
 import { auth, type User } from '../api';
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -103,6 +103,7 @@ export function Layout() {
     { to: '/study', icon: BookOpen, label: t('nav.study'), symbol: 'book' },
     // Reading needs the AnkiBase server.
     ...(serverFeatures ? [{ to: '/reading', icon: Library, label: t('nav.reading'), symbol: 'books.vertical' }] : []),
+    ...(can('import') ? [{ to: '/chat', icon: MessageSquare, label: t('nav.chat'), symbol: 'bubble.left.and.bubble.right' }] : []),
     { to: '/search', icon: Search, label: t('nav.search'), symbol: 'magnifyingglass' },
     { to: '/stats', icon: BarChart3, label: t('nav.stats'), symbol: 'chart.bar' },
     ...(can('import') ? [{ to: '/import', icon: Upload, label: t('nav.import'), symbol: 'square.and.arrow.down' }] : []),

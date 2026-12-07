@@ -10,6 +10,7 @@ import { SyncSection } from '../components/settings/SyncSection';
 import { ServerSection } from '../components/settings/ServerSection';
 import { RemindersSection } from '../components/settings/RemindersSection';
 import { StudyingSection } from '../components/settings/StudyingSection';
+import { AiLinksSection } from '../components/settings/AiLinksSection';
 import { canRemind, device, hasServer, isNative, useAppStatus } from '../native';
 import { LANGUAGES } from '../i18n';
 import { Logo } from '../components/Logo';
@@ -733,7 +734,7 @@ export function Settings() {
           {active === 'studying' && <StudyingSection />}
           {active === 'reminders' && <RemindersSection />}
           {active === 'server' && <ServerSection user={app?.server ? currentUser : null} />}
-          {active === 'ai' && <AiSection />}
+          {active === 'ai' && <div className="space-y-4"><AiLinksSection /><AiSection /></div>}
           {active === 'users' && currentUser?.is_admin && <UserManagement />}
         </div>
       </div>

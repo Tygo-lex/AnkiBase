@@ -175,7 +175,8 @@
     "search": "Search",
     "stats": "Stats",
     "story": "Story",
-    "study": "Study"
+    "study": "Study",
+    "chat": "AI chat"
   },
   "notFound": {
     "description": "That page doesn't exist.",
@@ -1414,5 +1415,26 @@
     "requestFailedStatus": "Request failed ({{status}})",
     "invalidResponse": "Invalid response",
     "networkError": "Network error"
+  },
+  "chat": {
+    "title": "AI chat",
+    "notLinked": "Link your Claude or ChatGPT subscription first. The chat runs on your own account.",
+    "linkAccount": "Link an account",
+    "new": "New chat",
+    "intro": "Upload photos of your book, a PDF or notes and say what you want to learn. The AI turns it into an Anki deck with term/definition cards that also work in Learn, Test and Match.",
+    "practise": "Practise {{deck}}",
+    "attach": "Attach files",
+    "placeholder": "E.g. \"Make cards of the French words on these pages\""
+  },
+  "aiLinks": {
+    "title": "AI accounts",
+    "description": "Link your own subscription for the AI chat. Usage counts towards your plan; there are no extra costs per message. Only you can use your link.",
+    "claudeHint": "Run this once on your computer (with Claude Code installed), log in, and paste the token it shows:",
+    "claudePlaceholder": "Paste your Claude token",
+    "link": "Link",
+    "unlink": "Unlink",
+    "linkCodex": "Link ChatGPT",
+    "codexStep": "Open this page, log in with ChatGPT and enter the code:",
+    "waiting": "Waiting for confirmation…"
   }
 }

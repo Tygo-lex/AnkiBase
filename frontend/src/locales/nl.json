@@ -175,7 +175,8 @@
     "search": "Zoeken",
     "stats": "Statistieken",
     "story": "Verhaal",
-    "study": "Studeren"
+    "study": "Studeren",
+    "chat": "AI-chat"
   },
   "notFound": {
     "description": "Die pagina bestaat niet.",
@@ -1414,5 +1415,26 @@
     "requestFailedStatus": "Aanvraag mislukt ({{status}})",
     "invalidResponse": "Ongeldig antwoord",
     "networkError": "Netwerkfout"
+  },
+  "chat": {
+    "title": "AI-chat",
+    "notLinked": "Koppel eerst je Claude- of ChatGPT-abonnement. De chat draait op je eigen account.",
+    "linkAccount": "Account koppelen",
+    "new": "Nieuwe chat",
+    "intro": "Upload foto's van je boek, een pdf of aantekeningen en zeg wat je wilt leren. De AI maakt er een Anki-deck van met term/definitie-kaarten, die ook werken in Learn, Test en Match.",
+    "practise": "{{deck}} oefenen",
+    "attach": "Bestanden toevoegen",
+    "placeholder": "Bijv. \"Maak kaarten van de Franse woorden op deze pagina's\""
+  },
+  "aiLinks": {
+    "title": "AI-accounts",
+    "description": "Koppel je eigen abonnement voor de AI-chat. Het gebruik telt mee in je abonnement, er zijn geen extra kosten per bericht. Alleen jij kunt je koppeling gebruiken.",
+    "claudeHint": "Voer dit eenmalig uit op je computer (met Claude Code geïnstalleerd), log in en plak het token dat je krijgt:",
+    "claudePlaceholder": "Plak je Claude-token",
+    "link": "Koppelen",
+    "unlink": "Ontkoppelen",
+    "linkCodex": "ChatGPT koppelen",
+    "codexStep": "Open deze pagina, log in met ChatGPT en vul de code in:",
+    "waiting": "Wachten op bevestiging…"
   }
 }
