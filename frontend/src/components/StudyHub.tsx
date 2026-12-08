@@ -18,7 +18,13 @@ const KIND: Record<SessionKind, { label: string; Icon: React.ComponentType<React
   reading: { label: 'studyHub.kind.reading', Icon: BookOpen },
 };
 
+/** The iPhone app keeps Quizlet modes on an Anki deck under the deck's id, negated. */
+const anchoredDeck = (s: StudySession) => s.kind.startsWith('quizlet-') && s.ref_id.startsWith('-') ? s.ref_id.slice(1) : null;
+
 function linkFor(s: StudySession): string {
+  const anki = anchoredDeck(s);
+  if (anki) return `/quizlet/${s.ref_id}/study?mode=${s.kind === 'quizlet-test' ? 'test' : s.kind === 'quizlet-flashcards' ? 'flashcards'
+    : s.detail?.startsWith('Write') ? 'write' : 'learn'}&anki=${anki}`;
   switch (s.kind) {
     // Learn saves "Write · …" as its detail when it was in Write mode.
     case 'quizlet-learn': return `/quizlet/${s.ref_id}/study?mode=${s.detail?.startsWith('Write') ? 'write' : 'learn'}`;
@@ -67,7 +73,8 @@ export function StudyHub() {
       const ankiIds = anki ? new Set(Object.values(anki.decks).map(String)) : null;
       const storyIds = st && st.stories.length < 100 ? new Set(st.stories.map(x => String(x.id))) : null;
       setSessions(s.sessions.filter(x =>
-        x.kind.startsWith('quizlet-') ? !quizletIds || quizletIds.has(x.ref_id)
+        anchoredDeck(x) ? !ankiIds || ankiIds.has(anchoredDeck(x)!)
+        : x.kind.startsWith('quizlet-') ? !quizletIds || quizletIds.has(x.ref_id)
         : x.kind === 'anki' ? !ankiIds || ankiIds.has(x.ref_id)
         : !storyIds || storyIds.has(x.ref_id)));
       if (anki) {
