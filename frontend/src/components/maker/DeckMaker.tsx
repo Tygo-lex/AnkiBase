@@ -83,6 +83,15 @@ export function DeckMaker() {
     setRows(rows.filter(r => r.key !== row.key));
   };
 
+  const actions = (
+    <>
+      <button className="btn btn-secondary inline-flex items-center justify-center gap-2 whitespace-nowrap" disabled={busy} onClick={() => save(false)}>{existing ? t('maker.save') : t('maker.create')}</button>
+      <button className="btn btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap" disabled={busy} onClick={() => save(true)}>
+        {busy && <Loader2 className="w-4 h-4 animate-spin" />} {t('maker.createAndPractise')}
+      </button>
+    </>
+  );
+
   if (loading) return <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin" /></div>;
 
   return (
@@ -92,7 +101,7 @@ export function DeckMaker() {
       </button>
 
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold flex-1">{existing ? t('maker.editTitle') : t('maker.newTitle')}</h1>
+        <h1 className="text-xl sm:text-2xl font-bold flex-1">{existing ? t('maker.editTitle') : t('maker.newTitle')}</h1>
         <div className="flex rounded-lg bg-(--bg-secondary) p-1 text-sm">
           {(['simple', 'advanced'] as Mode[]).map(m => (
             <button key={m} onClick={() => switchMode(m)}
@@ -101,17 +110,10 @@ export function DeckMaker() {
             </button>
           ))}
         </div>
-        {mode === 'simple' && (
-          <>
-            <button className="btn btn-secondary inline-flex items-center justify-center gap-2 whitespace-nowrap" disabled={busy} onClick={() => save(false)}>{existing ? t('maker.save') : t('maker.create')}</button>
-            <button className="btn btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap" disabled={busy} onClick={() => save(true)}>
-              {busy && <Loader2 className="w-4 h-4 animate-spin" />} {t('maker.createAndPractise')}
-            </button>
-          </>
-        )}
+        {mode === 'simple' && <div className="hidden sm:flex gap-3">{actions}</div>}
       </div>
 
-      <input className="input w-full text-lg font-semibold" placeholder={t('maker.titlePlaceholder')} value={title}
+      <input className="input w-full text-lg font-semibold" placeholder={t('maker.titlePlaceholder')} value={title} enterKeyHint="done"
         disabled={!!existing} onChange={e => setTitle(e.target.value)} />
       {error && <p className="text-sm text-red-400">{error}</p>}
 
@@ -125,6 +127,8 @@ export function DeckMaker() {
           )}
           <SimpleEditor rows={rows} setRows={setRows} readOnly={notes.filter(n => !isPlainSimple(n))}
             onDelete={deleteRow} onOpenAdvanced={() => switchMode('advanced')} />
+          {/* On a phone the buttons stay at hand above the tab bar, however long the list gets */}
+          <div className="maker-actions sm:hidden sticky z-30 grid grid-cols-[2fr_3fr] gap-2 p-2 [&>button]:px-2 [&>button]:text-sm rounded-xl bg-(--bg-secondary) shadow-xl">{actions}</div>
         </>
       ) : deckName ? (
         <AdvancedEditor deck={deckName} notes={notes} onSaved={() => load(deckName).catch(() => {})} />

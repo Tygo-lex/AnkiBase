@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import { maker, type MakerNote } from '../../api';
+import { plainTyping } from './rows';
 
 const plain = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -15,6 +16,7 @@ export function AdvancedEditor({ deck, notes, onSaved }: { deck: string; notes: 
   const [tags, setTags] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const form = useRef<HTMLDivElement>(null);
 
   useEffect(() => { maker.models().then(setModels).catch(e => setError(String(e.message ?? e))); }, []);
 
@@ -40,7 +42,7 @@ export function AdvancedEditor({ deck, notes, onSaved }: { deck: string; notes: 
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_18rem]">
-      <div className="card space-y-3">
+      <div ref={form} className="card space-y-3 scroll-mt-20">
         <div className="flex items-center gap-3">
           <label className="text-sm text-(--text-secondary)">{t('maker.noteType')}</label>
           <select className="input flex-1" value={model} disabled={!!editing} onChange={e => startNew(e.target.value)}>
@@ -50,14 +52,14 @@ export function AdvancedEditor({ deck, notes, onSaved }: { deck: string; notes: 
         {fieldNames.map(f => (
           <label key={f} className="block space-y-1">
             <span className="text-xs text-(--text-secondary)">{f}</span>
-            <textarea className="input w-full min-h-16" value={fields[f] ?? ''}
+            <textarea className="input w-full min-h-16" {...plainTyping} value={fields[f] ?? ''}
               onChange={e => setFields({ ...fields, [f]: e.target.value })} />
           </label>
         ))}
         {model.toLowerCase().includes('cloze') && <p className="text-xs text-(--text-secondary)">{t('maker.clozeHint', { example: '{{c1::answer}}' })}</p>}
         <label className="block space-y-1">
           <span className="text-xs text-(--text-secondary)">{t('maker.tags')}</span>
-          <input className="input w-full" value={tags} onChange={e => setTags(e.target.value)} />
+          <input className="input w-full" {...plainTyping} value={tags} onChange={e => setTags(e.target.value)} />
         </label>
         {error && <p className="text-sm text-red-400">{error}</p>}
         <div className="flex justify-end gap-2">
@@ -72,7 +74,7 @@ export function AdvancedEditor({ deck, notes, onSaved }: { deck: string; notes: 
       <div className="card !p-2 space-y-1 max-h-[70vh] overflow-y-auto">
         <p className="px-2 py-1 text-xs text-(--text-secondary)">{t('maker.notesInDeck', { count: notes.length })}</p>
         {notes.map(n => (
-          <button key={n.note_id} onClick={() => startEdit(n)}
+          <button key={n.note_id} onClick={() => { startEdit(n); form.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
             className={`w-full text-left px-2 py-1.5 rounded-md text-sm truncate transition-colors ${
               editing?.note_id === n.note_id ? 'bg-(--accent)/10 text-(--accent)' : 'hover:bg-(--bg-tertiary)'}`}>
             {plain(Object.values(n.fields)[0] ?? '') || '…'}

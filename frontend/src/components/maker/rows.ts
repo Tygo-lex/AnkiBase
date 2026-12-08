@@ -15,3 +15,5 @@ export function parsePaste(text: string): [string, string][] {
     return [[line.slice(0, i).trim(), line.slice(i + 1).trim()] as [string, string]];
   });
 }
+/** Vocabulary as typed: no capital letter, autocorrect or spell check from the phone's keyboard. */
+export const plainTyping = { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } as const;

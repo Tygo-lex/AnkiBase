@@ -1426,7 +1426,11 @@
     "attach": "Attach files",
     "placeholder": "E.g. \"Make cards of the French words on these pages\"",
     "defaultPrompt": "Make term/definition cards from these files.",
-    "dropHere": "Drop files here"
+    "dropHere": "Drop files here",
+    "needsServer": "The AI chat runs on your AnkiBase server. Connect one and sign in to use it.",
+    "connectServer": "Server settings",
+    "removeFile": "Remove file",
+    "send": "Send"
   },
   "aiLinks": {
     "title": "AI accounts",

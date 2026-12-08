@@ -502,6 +502,15 @@ input[type="checkbox"]:checked::after {
   .motion-ghost { display: none !important }
 }
 
+/* The AI chat fills the screen between the header and the tab bar, so the input stays in view. */
+.chat-page {
+  height: calc(100dvh - 9.5rem - var(--safe-top, env(safe-area-inset-top, 0px)) - var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+@media (min-width: 768px) {
+  .chat-page { height: calc(100dvh - 8.5rem - var(--safe-top, env(safe-area-inset-top, 0px))); }
+}
+/* The deck maker's buttons on a phone: just above the tab bar. */
+.maker-actions { bottom: calc(4.75rem + var(--safe-bottom, env(safe-area-inset-bottom, 0px))); }
 /* Study answer buttons: a soft tint of the button's colour, label in the colour itself
    (mixed with the text colour so it stays readable on dark and light themes). */
 .answer-btn { background: color-mix(in srgb, var(--btn) 13%, var(--bg-secondary)); border: 1px solid color-mix(in srgb, var(--btn) 22%, transparent) }
