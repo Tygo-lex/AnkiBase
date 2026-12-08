@@ -7,15 +7,21 @@ AnkiWeb or your own sync server — and for what only an AnkiBase server can do.
 | Part | Where it runs |
 | --- | --- |
 | Decks, studying (Anki's scheduler), undo, media, search, editing and adding notes, `.apkg` import, deck rename/delete, stats, Anki's Statistics / Deck Options / Card Info pages | On the phone |
+| The deck maker (`/api/maker/…`), and the Quizlet modes on Anki decks (`/api/anki-study`, "anchors": id = minus the Anki deck id; their progress, stars and saved games are kept on the phone) | On the phone |
 | Sync, including media | Phone ↔ AnkiWeb, or your own sync server (Settings → Sync) |
 | The web UI and Anki's pages | Bundled in the app, served at `ankibase://app/` |
-| Stories, AI, Quizlet sets, dictionary, shared-deck links | Your AnkiBase server (optional; Settings → Server) |
+| Stories, AI (links and chat), StudyGo and Quizlet search/import/migration, Quizlet sets (positive ids), dictionary, shared-deck links | Your AnkiBase server (optional; Settings → Server) |
 
 Without a server the app works on its own ("Use on this iPhone only"): the profile and
 study sessions are kept on the phone. With one, the server's answers are kept for offline
 use, and study progress saved offline (sessions, Quizlet answers and favourites, card edits)
 is queued and sent once the server is reachable again. The header shows *Offline* and how
 many changes are waiting.
+
+Messages the engine words itself live in `engine/src/messages.rs`, per key and language
+(English; Dutch entries marked `// nl` still repeat the English text until translated). The
+language is the profile's: the phone's own, or the server account's when one is connected.
+Anki's own texts follow it as far as Anki ships that language.
 
 ## How it fits together
 

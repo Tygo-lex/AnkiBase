@@ -1,0 +1,135 @@
+//! Quizlet modes on Anki decks, on the phone: the anchor, the cards read live from the
+//! collection, and the progress kept on the phone, with and without a server.
+
+mod common;
+
+use common::*;
+use serde_json::{json, Value};
+
+#[test]
+fn anki_deck_as_a_quizlet_set() {
+    let tmp = temp_dir("anchors");
+    let phone = app(&tmp, None);
+    add_cards(&phone, "Frans::Woorden", &["chat", "chien", "oiseau"]);
+    let decks = ok(&phone, "GET", "/api/decks", Value::Null);
+    let deck_id = decks["decks"]["Frans::Woorden"].as_i64().unwrap();
+
+    // On, as on the server; the setting is the phone's own.
+    assert_eq!(ok(&phone, "GET", "/api/settings/quizlet-on-anki", Value::Null)["enabled"], true);
+    ok(&phone, "PUT", "/api/settings/quizlet-on-anki", json!({"enabled": false}));
+    assert_eq!(ok(&phone, "GET", "/api/settings/quizlet-on-anki", Value::Null)["enabled"], false);
+    ok(&phone, "PUT", "/api/settings/quizlet-on-anki", json!({"enabled": true}));
+    assert_eq!(call(&phone, "PUT", "/api/settings/quizlet-on-anki", json!({})).0, 422);
+
+    // The anchor is the deck id with a minus sign; unknown decks are refused.
+    let anchor = ok(&phone, "POST", &format!("/api/anki-study/{deck_id}"), Value::Null)["quizlet_deck_id"].as_i64().unwrap();
+    assert_eq!(anchor, -deck_id);
+    assert_eq!(call(&phone, "POST", "/api/anki-study/12345", Value::Null).0, 404);
+
+    // The cards come live from the deck: first two fields as text, the picture as a media link.
+    let set = ok(&phone, "GET", &format!("/api/quizlet/decks/{anchor}"), Value::Null);
+    assert_eq!((set["id"].clone(), set["title"].clone(), set["card_count"].clone()), (json!(anchor), json!("Frans::Woorden"), json!(3)));
+    assert_eq!(set["url"], format!("anki:{deck_id}"));
+    let first = &set["cards"][0];
+    assert_eq!((first["front"].clone(), first["back"].clone()), (json!("chat"), json!("back of chat")));
+    assert_eq!(first["image"], "/api/media-file/pic.png?t=local");
+    assert_eq!(first["position"], 0);
+    let card = first["id"].as_i64().unwrap();
+    assert_eq!(send(&phone, "GET", "/api/media-file/pic.png", &[], Vec::new()).status, 200);
+    ok(&phone, "POST", "/api/notes/basic?deck=Frans%3A%3AWoorden", json!({"front": "souris", "back": "muis"}));
+    assert_eq!(ok(&phone, "GET", &format!("/api/quizlet/decks/{anchor}"), Value::Null)["card_count"], 4);
+
+    // Stars, answers, saved games and sessions are kept for the anchor.
+    let base = format!("/api/quizlet/decks/{anchor}");
+    assert_eq!(ok(&phone, "POST", &format!("{base}/favorites/{card}"), Value::Null)["favorited"], true);
+    assert_eq!(ok(&phone, "GET", &format!("{base}/favorites"), Value::Null)["card_ids"], json!([card]));
+    ok(&phone, "POST", &format!("{base}/review"), json!({"card_id": card, "ease": 1}));
+    ok(&phone, "POST", &format!("{base}/review"), json!({"card_id": card, "ease": 2}));
+    assert_eq!(ok(&phone, "GET", &format!("{base}/stats"), Value::Null)["studied_today"], 2);
+    assert_eq!(call(&phone, "POST", &format!("{base}/review"), json!({"card_id": card})).0, 422);
+    assert!(ok(&phone, "GET", &format!("{base}/state/match"), Value::Null)["state"].is_null());
+    ok(&phone, "PUT", &format!("{base}/state/match"), json!({"state": {"round": 2}}));
+    assert_eq!(ok(&phone, "GET", &format!("{base}/state/match"), Value::Null)["state"], json!({"round": 2}));
+    assert_eq!(call(&phone, "GET", &format!("{base}/state/learn"), Value::Null).0, 400);
+    ok(&phone, "PUT", &format!("/api/sessions/quizlet-learn/{anchor}"), json!({
+        "title": "Frans::Woorden", "progress_done": 1, "progress_total": 4,
+        "state": {"terms": {card.to_string(): {"level": 2}}},
+    }));
+    assert_eq!(ok(&phone, "GET", &format!("/api/sessions/quizlet-learn/{anchor}"), Value::Null)["session"]["progress_done"], 1);
+
+    // For stories: Learn's levels stand in for card states, stars and misses come along.
+    let words = ok(&phone, "GET", &format!("{base}/words?side=term"), Value::Null);
+    assert_eq!(words["words"], json!(["chat", "chien", "oiseau", "souris"]));
+    assert_eq!(words["categories"]["chat"], "young");
+    assert_eq!(words["category_counts"], json!({"new": 3, "young": 1}));
+    assert_eq!((words["starred"].clone(), words["missed"].clone()), (json!(["chat"]), json!({"chat": 1})));
+    assert_eq!(words["word_data"]["chat"]["fields"]["Definition"], "back of chat");
+    let by_definition = ok(&phone, "GET", &format!("{base}/words?side=definition"), Value::Null);
+    assert_eq!(by_definition["words"][0], "back of chat");
+    assert_eq!(by_definition["field_used"], "Definition");
+
+    // Editing a plain card writes the note; one with a picture is left to the deck maker.
+    let souris = ok(&phone, "GET", &base, Value::Null)["cards"][3]["id"].as_i64().unwrap();
+    ok(&phone, "PATCH", &format!("{base}/cards/{souris}"), json!({"front": "la souris", "back": "de muis", "image": null}));
+    let edited = ok(&phone, "GET", &base, Value::Null);
+    assert_eq!(edited["cards"][3]["front"], "la souris");
+    let (status, _) = call(&phone, "PATCH", &format!("{base}/cards/{card}"), json!({"front": "x", "back": "y"}));
+    assert_eq!(status, 409);
+    assert_eq!(call(&phone, "PATCH", &format!("{base}/cards/1"), json!({"front": "x", "back": "y"})).0, 404);
+
+    // Practising is no Anki review: nothing answered, the deck is as new as before.
+    let decks = ok(&phone, "GET", "/api/decks", Value::Null);
+    assert_eq!(decks["stats"][deck_id.to_string()]["new_count"], 4);
+    assert_eq!(ok(&phone, "GET", "/api/stats/reviews?source=anki", Value::Null)["today"], 0);
+
+    // It all survives a restart of the app, and goes with the set.
+    drop(phone);
+    let phone = app(&tmp, None);
+    assert_eq!(ok(&phone, "GET", &format!("{base}/favorites"), Value::Null)["card_ids"], json!([card]));
+    assert_eq!(ok(&phone, "GET", &format!("{base}/stats"), Value::Null)["studied_today"], 2);
+    assert_eq!(ok(&phone, "GET", &format!("{base}/state/match"), Value::Null)["state"], json!({"round": 2}));
+    ok(&phone, "DELETE", &base, Value::Null);
+    assert_eq!(ok(&phone, "GET", &format!("{base}/favorites"), Value::Null)["card_ids"], json!([]));
+    assert!(ok(&phone, "GET", &format!("/api/sessions/quizlet-learn/{anchor}"), Value::Null)["session"].is_null());
+    assert_eq!(call(&phone, "PATCH", &base, json!({"title": "x"})).0, 400);
+    // A deck that's gone isn't there to practise.
+    ok(&phone, "POST", "/api/decks/delete", json!({"deck_name": "Frans"}));
+    assert_eq!(call(&phone, "GET", &base, Value::Null).0, 404);
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn anchors_stay_on_the_phone_while_real_quizlet_sets_go_to_the_server() {
+    let tmp = temp_dir("anchors-server");
+    let server = FakeServer::start();
+    let phone = app(&tmp, Some(&server.url));
+    ok(&phone, "POST", "/api/auth/login", json!({"username": "alex", "password": "pw"}));
+    add_cards(&phone, "Latijn", &["aqua", "ignis"]);
+    let deck_id = ok(&phone, "GET", "/api/decks", Value::Null)["decks"]["Latijn"].as_i64().unwrap();
+    let anchor = ok(&phone, "POST", &format!("/api/anki-study/{deck_id}"), Value::Null)["quizlet_deck_id"].as_i64().unwrap();
+    let base = format!("/api/quizlet/decks/{anchor}");
+    let card = ok(&phone, "GET", &base, Value::Null)["cards"][0]["id"].as_i64().unwrap();
+    ok(&phone, "POST", &format!("{base}/favorites/{card}"), Value::Null);
+    ok(&phone, "PUT", &format!("{base}/state/blast"), json!({"state": {"score": 3}}));
+    ok(&phone, "POST", &format!("{base}/review"), json!({"card_id": card, "ease": 2}));
+    ok(&phone, "PUT", &format!("/api/sessions/quizlet-flashcards/{anchor}"), json!({"title": "Latijn"}));
+    ok(&phone, "GET", "/api/settings/quizlet-on-anki", Value::Null);
+    ok(&phone, "PUT", "/api/settings/quizlet-on-anki", json!({"enabled": true}));
+    let anchor_seen = server.seen().iter().any(|s| s.target.contains("quizlet/decks/-") || s.target.contains("anki-study") || s.target.contains("quizlet-on-anki") || s.target.contains(&anchor.to_string()));
+    assert!(!anchor_seen, "{:?}", server.seen());
+
+    // A real Quizlet set (a positive id) is the server's, as before.
+    assert_eq!(ok(&phone, "GET", "/api/quizlet/decks/7/favorites", Value::Null)["card_ids"], json!([]));
+    assert!(server.seen().iter().any(|s| s.target == "/api/quizlet/decks/7/favorites"));
+
+    // The server is gone: the anchor still works.
+    server.set_down(true);
+    assert_eq!(ok(&phone, "GET", &format!("{base}/favorites"), Value::Null)["card_ids"], json!([card]));
+    assert_eq!(ok(&phone, "GET", &format!("{base}/state/blast"), Value::Null)["state"], json!({"score": 3}));
+    assert_eq!(phone_pending(&phone), 0, "nothing of an anchor waits for the server");
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+fn phone_pending(app: &ankibase_engine::App) -> i64 {
+    ok(app, "GET", "/api/app", Value::Null)["pending"].as_i64().unwrap()
+}

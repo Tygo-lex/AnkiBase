@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 
 use crate::app::{App, Config};
 use crate::http::{Reply, Request, Sink};
+use crate::messages::{self, Key};
 
 static APP: OnceLock<App> = OnceLock::new();
 
@@ -71,7 +72,7 @@ pub unsafe extern "C" fn ab_handle(
 ) {
     let mut sink = Callbacks { ctx, head, data, started: false };
     let Some(app) = APP.get() else {
-        return Reply::error(500, "The app hasn't started").send(&mut sink);
+        return Reply::error(500, messages::text("en", Key::AppNotStarted, &[])).send(&mut sink);
     };
     let headers: Vec<(String, String)> = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(text(headers_json))
         .unwrap_or_default()
@@ -86,7 +87,7 @@ pub unsafe extern "C" fn ab_handle(
     };
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| app.handle(&request, &mut sink)));
     if outcome.is_err() && !sink.started {
-        Reply::error(500, "The app crashed on this request").send(&mut sink);
+        Reply::error(500, messages::text(&app.language(), Key::AppCrashed, &[])).send(&mut sink);
     }
 }
 

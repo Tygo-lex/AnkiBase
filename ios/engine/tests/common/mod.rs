@@ -218,7 +218,8 @@ fn serve(stream: TcpStream, seen: &Mutex<Vec<Seen>>, state: &Mutex<HashMap<Strin
         ("POST", "/api/auth/logout") => reply(&mut out, 200, "Set-Cookie: session_id=\"\"; expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/\r\n",
                                               json!({"success": true})),
         _ if !logged_in => reply(&mut out, 401, "", json!({"detail": "Not authenticated"})),
-        ("GET", "/api/auth/check") => reply(&mut out, 200, "", json!({"authenticated": true, "user": {"username": "alex"}})),
+        ("GET", "/api/auth/check") => reply(&mut out, 200, "", json!({"authenticated": true, "user": {"username": "alex", "language": "nl"}})),
+        ("POST", "/api/auth/change-language") => reply(&mut out, 200, "", json!({"success": true, "language": body["language"]})),
         ("GET", "/api/stories") => reply(&mut out, 200, "", json!({"stories": [{"id": 1, "name": "Au marché"}]})),
         ("GET", "/api/sessions") => {
             let sessions: Vec<Value> = state.lock().unwrap().iter()
@@ -255,6 +256,20 @@ fn serve(stream: TcpStream, seen: &Mutex<Vec<Seen>>, state: &Mutex<HashMap<Strin
             if favorited { ids.push(42) } else { ids.retain(|i| *i != 42) }
             state.insert("favorites".into(), json!(ids));
             reply(&mut out, 200, "", json!({"favorited": favorited}))
+        }
+        ("GET", "/api/ai/links") => reply(&mut out, 200, "", json!({"claude": true, "codex": false})),
+        ("GET", "/api/studygo/search") => reply(&mut out, 200, "", json!({"results": [{"id": 3, "title": "Nederlands"}]})),
+        ("GET", "/api/quizlet/search") => reply(&mut out, 200, "", json!({"results": [{"id": "5", "title": "Frans"}]})),
+        ("POST", "/api/quizlet/migrate-to-anki") => reply(&mut out, 200, "", json!({"migrated": [], "failed": []})),
+        // The AI chat: a form in, server-sent events out (no Accept header asks for them).
+        ("POST", "/api/ai/chat") => {
+            write!(out, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n")?;
+            for event in [json!({"type": "text", "text": "Hal"}), json!({"type": "done", "conversation_id": "c1"})] {
+                write!(out, "data: {event}\n\n")?;
+                out.flush()?;
+                std::thread::sleep(std::time::Duration::from_millis(30));
+            }
+            Ok(())
         }
         ("POST", "/api/story/generate") => reply(&mut out, 200, "", json!({"story": "Il était une fois", "story_id": 2})),
         ("GET", "/api/search/cards") => reply(&mut out, 200, "", json!({"anki": [{"note_id": 999}], "quizlet": [{"id": 5, "front": "le chat"}],

@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 
 use crate::http::{Reply, Request};
+use crate::messages::{self, Key};
 
 const KINDS: &[&str] = &["quizlet-learn", "quizlet-flashcards", "quizlet-test", "anki", "reading"];
 
@@ -74,7 +75,22 @@ impl LocalSessions {
         let _ = std::fs::write(&self.path, serde_json::to_vec(all).unwrap());
     }
 
-    pub fn handle(&self, request: &Request) -> Option<Reply> {
+    /// One saved session, with its state.
+    pub fn state(&self, kind: &str, reference: &str) -> Option<Value> {
+        self.load().into_iter().find(|s| s["kind"] == kind && s["ref_id"] == reference)
+    }
+
+    /// Drop every session about `reference` (a deleted set).
+    pub fn forget(&self, reference: &str) {
+        let mut all = self.load();
+        let before = all.len();
+        all.retain(|s| !(s["ref_id"] == reference && s["kind"].as_str().is_some_and(|k| k.starts_with("quizlet-"))));
+        if all.len() != before {
+            self.save(&all);
+        }
+    }
+
+    pub fn handle(&self, request: &Request, language: &str) -> Option<Reply> {
         let segments = request.segments("/api/sessions")?;
         let segments: Vec<&str> = segments.iter().map(String::as_str).collect();
         let mut all = self.load();
@@ -87,7 +103,7 @@ impl LocalSessions {
             }
             (method, ["", kind, reference]) => {
                 if !KINDS.contains(kind) || reference.is_empty() || reference.len() > 64 {
-                    return Some(Reply::error(400, "Unknown session"));
+                    return Some(Reply::error(400, messages::text(language, Key::UnknownSession, &[])));
                 }
                 let found = all.iter().position(|s| s["kind"] == *kind && s["ref_id"] == *reference);
                 match method {

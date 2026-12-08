@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::http::{Collect, Reply, Request, Sink};
+use crate::messages::{self, Key};
 use crate::sessions;
 
 /// After a failed connection, how long to answer from what's kept without trying again.
@@ -51,6 +52,8 @@ pub struct Server {
     client: reqwest::Client,
     cookies: Mutex<BTreeMap<String, Cookie>>,
     outbox: Mutex<Vec<Queued>>,
+    /// The profile's language, for the messages this answers with.
+    language: RwLock<String>,
     /// Held while queued changes are sent, so they go out once and in order.
     flushing: Mutex<()>,
     offline_since: Arc<Mutex<Option<Instant>>>,
@@ -92,6 +95,7 @@ impl Server {
         Server {
             cookies: Mutex::new(read_json(&dir.join("cookies.json"))),
             outbox: Mutex::new(read_json(&dir.join("outbox.json"))),
+            language: RwLock::new("en".into()),
             base: RwLock::new(base.map(|b| b.trim_end_matches('/').to_string())),
             dir,
             rt,
@@ -99,6 +103,14 @@ impl Server {
             flushing: Mutex::new(()),
             offline_since: Arc::new(Mutex::new(None)),
         }
+    }
+
+    pub fn set_language(&self, language: &str) {
+        *self.language.write().unwrap() = language.to_string();
+    }
+
+    fn msg(&self, key: Key, args: &[&str]) -> String {
+        messages::text(&self.language.read().unwrap(), key, args)
     }
 
     pub fn base(&self) -> Option<String> {
@@ -277,7 +289,7 @@ impl Server {
     /// kept when the server can't be reached.
     pub fn forward(&self, request: &Request, sink: &mut dyn Sink) {
         let Some(base) = self.base() else {
-            return Reply::error(503, "No AnkiBase server is connected. Add one in Settings → Server.").send(sink);
+            return Reply::error(503, self.msg(Key::NoServerConnected, &[])).send(sink);
         };
         let target = request.target.as_str();
         let is_get = request.method == "GET";
@@ -287,10 +299,13 @@ impl Server {
         if !is_get {
             self.flush();
         }
-        let streaming = request.header("accept").is_some_and(|a| a.contains("text/event-stream"));
+        // Streams run as long as they run: server updates, and the AI chat (it asks for no
+        // `text/event-stream`, but answers with one).
+        let streaming = request.header("accept").is_some_and(|a| a.contains("text/event-stream"))
+            || request.path() == "/api/ai/chat";
         let Some(mut outgoing) = self.build(&base, &request.method, target, &request.headers, request.body.clone())
         else {
-            return Reply::error(400, "Bad request").send(sink);
+            return Reply::error(400, self.msg(Key::BadRequest, &[])).send(sink);
         };
         if !streaming {
             // A bad connection shouldn't hold the app up when there's an answer to fall back
@@ -375,14 +390,14 @@ impl Server {
 
     /// Download a file from the server (no keeping, no queueing): its `X-Title` and contents.
     pub fn post_bytes(&self, target: &str, body: Vec<u8>) -> Result<(Option<String>, Vec<u8>), Reply> {
-        let base = self.base().ok_or_else(|| Reply::error(503, "This needs your AnkiBase server."))?;
+        let base = self.base().ok_or_else(|| Reply::error(503, self.msg(Key::NeedsYourServer, &[])))?;
         let request = self
             .build(&base, "POST", target, &[("content-type".into(), "application/json".into())], body)
-            .ok_or_else(|| Reply::error(400, "Bad request"))?
+            .ok_or_else(|| Reply::error(400, self.msg(Key::BadRequest, &[])))?
             .timeout(Duration::from_secs(900));
         let response = self.rt.block_on(async { request.send().await }).map_err(|_| {
             self.mark(false);
-            Reply::error(503, "You're offline. Downloading a deck needs an internet connection.")
+            Reply::error(503, self.msg(Key::OfflineDownload, &[]))
         })?;
         let status = response.status().as_u16();
         let title = response
@@ -395,7 +410,7 @@ impl Server {
             let detail = serde_json::from_slice::<Value>(&body)
                 .ok()
                 .and_then(|v| v["detail"].as_str().map(String::from))
-                .unwrap_or_else(|| format!("The server answered {status}"));
+                .unwrap_or_else(|| self.msg(Key::ServerAnswered, &[&status.to_string()]));
             return Err(Reply::error(status, detail));
         }
         Ok((title, body))
@@ -424,9 +439,7 @@ impl Server {
     // Offline ----------------------------------------------------------------------
 
     fn fallback(&self, request: &Request) -> Reply {
-        let offline = || {
-            Reply::error(503, "You're offline, and this needs your AnkiBase server. It works again once you're online.")
-        };
+        let offline = || Reply::error(503, self.msg(Key::OfflineNeedsServer, &[]));
         if request.method == "GET" {
             return match self.kept(&request.target) {
                 Some((kind, body)) => Reply::new(200, &kind, body).with_header("X-AnkiBase-Offline", "1"),

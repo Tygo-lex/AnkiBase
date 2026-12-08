@@ -9,6 +9,7 @@ use chrono::{Duration, Local, NaiveDate};
 use serde_json::{json, Map, Value};
 
 use crate::engine::{Engine, Failure, Outcome};
+use crate::messages::Key;
 
 pub fn period_days(period: &str) -> Option<Option<i32>> {
     match period {
@@ -63,7 +64,7 @@ impl Engine {
 
     /// AnkiBase's AnkiStats for `deck` (empty: the whole collection) over `period`.
     pub fn stats(&mut self, deck: &str, period: &str) -> Outcome<(String, u32, Value)> {
-        let days = period_days(period).ok_or_else(|| Failure::new(400, "Invalid period"))?;
+        let days = period_days(period).ok_or_else(|| Failure::new(400, self.msg(Key::InvalidPeriod, &[])))?;
         let graphs = self.graphs(deck)?;
         let today = today(graphs.rollover_hour);
         let in_period = |offset: i32| days.is_none_or(|days| -offset < days);

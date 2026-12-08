@@ -12,9 +12,11 @@ use std::sync::{Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::anchors::{self, LocalAnchors};
 use crate::api;
 use crate::engine::{Engine, Failure};
-use crate::http::{mime_type, Reply, Request, Sink};
+use crate::http::{mime_type, Collect, Reply, Request, Sink};
+use crate::messages::{self, Key};
 use crate::server::Server;
 use crate::sessions::LocalSessions;
 
@@ -58,6 +60,13 @@ struct Settings {
     server: Option<String>,
     #[serde(default)]
     profile: Profile,
+    /// The language of the server account, as the server last said (the phone's own
+    /// profile language is used without a server).
+    #[serde(default)]
+    server_language: Option<String>,
+    /// Quizlet modes on Anki decks; None: on, as on the server.
+    #[serde(default)]
+    quizlet_on_anki: Option<bool>,
 }
 
 const DEFAULT_ACCENT: (&str, &str) = ("#e94560", "#ff6b6b");
@@ -69,12 +78,19 @@ pub struct App {
     settings: Mutex<Settings>,
     pub server: Server,
     sessions: LocalSessions,
+    anchors: LocalAnchors,
 }
 
 impl App {
     pub fn start(config: Config) -> App {
         let collection = config.dir.join("Collection");
-        let (engine, engine_error) = match Engine::open(&collection) {
+        let settings: Settings = std::fs::read(config.dir.join("settings.json"))
+            .ok()
+            .and_then(|data| serde_json::from_slice(&data).ok())
+            .unwrap_or_default();
+        let server_url = server_url(&settings, &config);
+        let language = language_of(&settings, server_url.is_some());
+        let (engine, engine_error) = match Engine::open(&collection, &language) {
             Ok(mut engine) => {
                 if let Some(token) = &config.media_token {
                     engine.media_token = token.clone();
@@ -83,14 +99,12 @@ impl App {
             }
             Err(failure) => (None, Some(failure.detail)),
         };
-        let settings: Settings = std::fs::read(config.dir.join("settings.json"))
-            .ok()
-            .and_then(|data| serde_json::from_slice(&data).ok())
-            .unwrap_or_default();
-        let server_url = server_url(&settings, &config);
+        let server = Server::new(config.dir.join("Server"), server_url);
+        server.set_language(&language);
         App {
-            server: Server::new(config.dir.join("Server"), server_url),
+            server,
             sessions: LocalSessions::new(config.dir.join("sessions.json")),
+            anchors: LocalAnchors::new(config.dir.join("anchors")),
             engine: Mutex::new(engine),
             engine_error,
             settings: Mutex::new(settings),
@@ -106,17 +120,57 @@ impl App {
         let guard = self.engine.lock().unwrap_or_else(|e| e.into_inner());
         if guard.is_none() {
             let detail = self.engine_error.clone().unwrap_or_default();
-            return Err(Reply::error(500, format!("Couldn't open the collection: {detail}")));
+            return Err(Reply::error(500, self.msg(Key::CollectionOpenFailed, &[&detail])));
         }
         Ok(guard)
+    }
+
+    /// `key` in the profile's language.
+    fn msg(&self, key: Key, args: &[&str]) -> String {
+        messages::text(&self.language(), key, args)
+    }
+
+    /// The profile's language: the server account's when a server is connected, else the
+    /// phone's own.
+    pub fn language(&self) -> String {
+        language_of(&self.settings.lock().unwrap(), self.server.base().is_some())
+    }
+
+    /// Hand a changed language on to the engine (Anki's texts) and the server's messages.
+    fn apply_language(&self) {
+        let language = self.language();
+        self.server.set_language(&language);
+        if let Some(engine) = self.engine.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            engine.set_language(&language);
+        }
+    }
+
+    pub(crate) fn local_anchors(&self) -> &LocalAnchors {
+        &self.anchors
+    }
+
+    pub(crate) fn local_sessions(&self) -> &LocalSessions {
+        &self.sessions
+    }
+
+    pub(crate) fn quizlet_on_anki(&self) -> bool {
+        self.settings.lock().unwrap().quizlet_on_anki.unwrap_or(true)
+    }
+
+    pub(crate) fn set_quizlet_on_anki(&self, enabled: bool) {
+        let mut settings = self.settings.lock().unwrap();
+        settings.quizlet_on_anki = Some(enabled);
+        self.save_settings(&settings);
     }
 
     /// Run `f` with the engine; a panic in Anki answers 500 instead of taking the app down.
     pub fn with_engine<T>(&self, f: impl FnOnce(&mut Engine) -> T) -> Result<T, Reply> {
         let mut guard = self.engine()?;
         let engine = guard.as_mut().unwrap();
+        // Errors from Anki's library are worded in the profile's language.
+        messages::set_current(&engine.language);
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(engine)))
-            .map_err(|_| Reply::error(500, "The Anki engine crashed on this request"))
+            .map_err(|_| Reply::error(500, self.msg(Key::EngineCrashed, &[])))
     }
 
     /// Answer one request from the web view.
@@ -134,7 +188,7 @@ impl App {
     // Files ------------------------------------------------------------------------
 
     fn web_file(&self, path: &str) -> Reply {
-        let Some(root) = &self.config.web else { return Reply::error(404, "No web UI") };
+        let Some(root) = &self.config.web else { return Reply::error(404, self.msg(Key::NoWebUi, &[])) };
         let relative = crate::http::decode(path.trim_start_matches('/'));
         match read_inside(root, &relative) {
             Some(bytes) => {
@@ -147,7 +201,7 @@ impl App {
             // A route of the single-page app.
             None => match std::fs::read(root.join("index.html")) {
                 Ok(bytes) => Reply::new(200, "text/html; charset=utf-8", bytes).with_header("Cache-Control", "no-cache"),
-                Err(_) => Reply::error(404, "Not found"),
+                Err(_) => Reply::error(404, self.msg(Key::NotFound, &[])),
             },
         }
     }
@@ -155,7 +209,7 @@ impl App {
     fn anki_page(&self, request: &Request, rest: &str) -> Reply {
         if let Some(method) = rest.strip_prefix("_anki/") {
             if request.method != "POST" {
-                return Reply::error(405, "POST only");
+                return Reply::error(405, self.msg(Key::PostOnly, &[]));
             }
             return match self.with_engine(|engine| engine.page_call(method, &request.body)) {
                 Ok(Ok(output)) if output.is_empty() => Reply::new(204, "application/binary", Vec::new()),
@@ -164,7 +218,7 @@ impl App {
                 Err(reply) => reply,
             };
         }
-        let Some(root) = &self.config.pages else { return Reply::error(404, "Anki's pages aren't in this build") };
+        let Some(root) = &self.config.pages else { return Reply::error(404, self.msg(Key::PagesMissing, &[])) };
         let route = rest.split('/').next().unwrap_or_default();
         if ["graphs", "deck-options", "card-info", "congrats"].contains(&route) {
             if route == "graphs" {
@@ -178,12 +232,12 @@ impl App {
             }
             return match std::fs::read(root.join("index.html")) {
                 Ok(bytes) => Reply::new(200, "text/html; charset=utf-8", bytes),
-                Err(_) => Reply::error(404, "Not found"),
+                Err(_) => Reply::error(404, self.msg(Key::NotFound, &[])),
             };
         }
         match read_inside(root, rest) {
             Some(bytes) => Reply::new(200, mime_type(rest), bytes),
-            None => Reply::error(404, "Not found"),
+            None => Reply::error(404, self.msg(Key::NotFound, &[])),
         }
     }
 
@@ -192,6 +246,10 @@ impl App {
     fn api(&self, request: &Request, sink: &mut dyn Sink) {
         let path = request.path();
         if let Some(reply) = self.app_route(request) {
+            return reply.send(sink);
+        }
+        // Quizlet modes on Anki decks live on the phone, with or without a server.
+        if let Some(reply) = anchors::route(self, request) {
             return reply.send(sink);
         }
         match path {
@@ -211,7 +269,31 @@ impl App {
         if self.server.base().is_none() {
             return self.local_profile(request).send(sink);
         }
+        if tells_language(request) {
+            return self.forward_learning_language(request, sink);
+        }
         self.server.forward(request, sink);
+    }
+
+    /// Forward a request whose answer says the account's language (and the language
+    /// changing), so the phone's own messages and Anki's texts follow it.
+    fn forward_learning_language(&self, request: &Request, sink: &mut dyn Sink) {
+        let mut collect = Collect::default();
+        self.server.forward(request, &mut collect);
+        let reply = collect.into_reply();
+        if reply.status == 200 {
+            let said = reply.value().and_then(|v| v["user"]["language"].as_str().or(v["language"].as_str()).map(String::from));
+            if let Some(language) = said.filter(|l| messages::LANGUAGES.contains(&l.as_str())) {
+                let mut settings = self.settings.lock().unwrap();
+                if settings.server_language.as_deref() != Some(&language) {
+                    settings.server_language = Some(language);
+                    self.save_settings(&settings);
+                    drop(settings);
+                    self.apply_language();
+                }
+            }
+        }
+        reply.send(sink);
     }
 
     /// `/api/app…`: the app itself (Settings → Server, the offline banner).
@@ -239,7 +321,7 @@ impl App {
                     None => None,
                     Some(url) => match normalize_server(url) {
                         Some(url) => Some(url),
-                        None => return Some(Reply::error(400, format!("{url} isn't a web address"))),
+                        None => return Some(Reply::error(400, self.msg(Key::NotAWebAddress, &[url]))),
                     },
                 };
                 let mut settings = self.settings.lock().unwrap();
@@ -247,12 +329,13 @@ impl App {
                 self.save_settings(&settings);
                 drop(settings);
                 self.server.set_base(url);
+                self.apply_language();
                 if self.server.base().is_some() {
                     self.server.check();
                 }
                 Reply::ok(self.status())
             }
-            _ => Reply::error(404, "Not found"),
+            _ => Reply::error(404, self.msg(Key::NotFound, &[])),
         })
     }
 
@@ -264,7 +347,7 @@ impl App {
             return json!({"current": current, "latest": null, "has_update": false});
         };
         let Some(source) = self.server.fetch_json(feed) else {
-            return json!({"current": current, "latest": null, "has_update": false, "error": "Couldn't check for updates"});
+            return json!({"current": current, "latest": null, "has_update": false, "error": self.msg(Key::UpdateCheckFailed, &[])});
         };
         if source.get("tag_name").is_some() {
             // GitHub: {"tag_name": "v1.2.0", "body": …, "assets": [{"name", "browser_download_url"}]}
@@ -293,7 +376,7 @@ impl App {
         let id = self.config.bundle_id.as_deref().unwrap_or("io.github.ankibase");
         let Some(app) = source["apps"].as_array().and_then(|apps| apps.iter().find(|a| a["bundleIdentifier"] == id).cloned())
         else {
-            return json!({"current": current, "latest": null, "has_update": false, "error": "This app isn't in the update source"});
+            return json!({"current": current, "latest": null, "has_update": false, "error": self.msg(Key::NotInUpdateSource, &[])});
         };
         let release = app["versions"].get(0).cloned().unwrap_or(Value::Null);
         let latest = json!({
@@ -351,7 +434,7 @@ impl App {
         let use_anki = request.query("anki").as_deref() != Some("false") && !quizlet_set;
         let use_quizlet = quizlet != "none" && deck.is_empty();
         if crate::stats::period_days(&period).is_none() {
-            return Reply::error(400, "Invalid period");
+            return Reply::error(400, self.msg(Key::InvalidPeriod, &[]));
         }
         let mut result = json!({"period": period, "anki": null, "anki_error": null, "quizlet": null});
         if use_anki {
@@ -419,15 +502,15 @@ impl App {
     /// for that), the phone imports it.
     fn import_shared_deck(&self, request: &Request) -> Reply {
         if self.server.base().is_none() {
-            return Reply::error(503, "Importing from an AnkiWeb link needs an AnkiBase server. Download the .apkg and import the file instead.");
+            return Reply::error(503, self.msg(Key::ImportNeedsServer, &[]));
         }
         let (title, package) = match self.server.post_bytes("/api/import/ankiweb-url/package", request.body.clone()) {
             Ok(download) => download,
             Err(reply) => return reply,
         };
-        let title = title.unwrap_or_else(|| "AnkiWeb deck".into());
+        let title = title.unwrap_or_else(|| self.msg(Key::SharedDeckTitle, &[]));
         match self.with_engine(|engine| engine.import_package("shared.apkg", &package)) {
-            Ok(Ok(_)) => Reply::ok(json!({"success": true, "message": format!("Successfully imported \"{title}\""),
+            Ok(Ok(_)) => Reply::ok(json!({"success": true, "message": self.msg(Key::ImportedShared, &[&title]),
                                           "deck_title": title})),
             Ok(Err(failure)) => api::failure(failure),
             Err(reply) => reply,
@@ -460,7 +543,7 @@ impl App {
     }
 
     fn local_profile(&self, request: &Request) -> Reply {
-        if let Some(reply) = self.sessions.handle(request) {
+        if let Some(reply) = self.sessions.handle(request, &self.language()) {
             return reply;
         }
         let body: Value = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
@@ -472,8 +555,12 @@ impl App {
             ("POST", "/api/auth/logout") => Reply::ok(json!({"success": true})),
             ("POST", "/api/auth/change-language") => {
                 let language = text("language").unwrap_or_else(|| "en".into());
+                if !messages::LANGUAGES.contains(&language.as_str()) {
+                    return Reply::error(400, self.msg(Key::LanguageInvalid, &[&messages::LANGUAGES.join(", ")]));
+                }
                 self.update_profile(|p| p.language = Some(language.clone()));
-                Reply::ok(json!({"success": true, "message": "Language changed", "language": language}))
+                self.apply_language();
+                Reply::ok(json!({"success": true, "message": self.msg(Key::LanguageChanged, &[]), "language": language}))
             }
             ("PATCH", "/api/auth/accent") => {
                 let (accent, hover) = (text("accent"), text("hover"));
@@ -511,9 +598,24 @@ impl App {
             ("GET", "/api/settings/providers") => Reply::ok(json!({"providers": {}})),
             ("GET", "/api/settings/api-keys") => Reply::ok(json!({"keys": {}, "admin_keys": {}, "configured": {},
                                                                  "has_admin_key": {}, "is_env_key": {}})),
-            _ => Reply::error(503, "This needs an AnkiBase server. Connect one in Settings → Server."),
+            _ => Reply::error(503, self.msg(Key::NeedsServer, &[])),
         }
     }
+}
+
+/// The language in use: the server account's when one is connected, else the phone's own.
+fn language_of(settings: &Settings, has_server: bool) -> String {
+    let own = settings.profile.language.clone();
+    let chosen = if has_server { settings.server_language.clone().or(own) } else { own };
+    messages::supported(&chosen.unwrap_or_default()).to_string()
+}
+
+/// Requests to the server whose answer says the account's language.
+fn tells_language(request: &Request) -> bool {
+    matches!(
+        (request.method.as_str(), request.path()),
+        ("GET", "/api/auth/check" | "/api/auth/me") | ("POST", "/api/auth/login" | "/api/auth/change-language")
+    )
 }
 
 fn default_base_colors() -> Value {
@@ -541,7 +643,10 @@ fn normalize_server(url: &str) -> Option<String> {
 
 /// Routes the collection answers (so a closed collection is an error, not the server's).
 fn is_anki_route(path: &str) -> bool {
-    ["/api/decks", "/api/review/", "/api/media", "/api/notes/", "/api/import", "/api/sync", "/api/ankiweb/", "/api/cards/"]
+    [
+        "/api/decks", "/api/review/", "/api/media", "/api/notes/", "/api/import", "/api/sync", "/api/ankiweb/",
+        "/api/cards/", "/api/maker/",
+    ]
         .iter()
         .any(|prefix| path.starts_with(prefix))
 }

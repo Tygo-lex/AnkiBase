@@ -10,6 +10,7 @@ use jni::JNIEnv;
 use serde_json::{json, Value};
 
 use crate::app::{App, Config};
+use crate::messages::{self, Key};
 
 /// `{"port": …, "token": …}` of the running core (started once per process).
 static STARTED: OnceLock<Value> = OnceLock::new();
@@ -20,12 +21,12 @@ fn start(config_json: &str) -> Value {
             let token = random_token();
             let mut config: Config = match serde_json::from_str(config_json) {
                 Ok(config) => config,
-                Err(err) => return json!({"error": format!("Bad config: {err}")}),
+                Err(err) => return json!({"error": messages::text("en", Key::BadConfig, &[&err.to_string()])}),
             };
             config.media_token = Some(token.clone());
             let listener = match TcpListener::bind(("127.0.0.1", 0)) {
                 Ok(listener) => listener,
-                Err(err) => return json!({"error": format!("Couldn't open a local port: {err}")}),
+                Err(err) => return json!({"error": messages::text("en", Key::NoLocalPort, &[&err.to_string()])}),
             };
             let port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
             let app = Arc::new(App::start(config));
@@ -55,6 +56,6 @@ pub extern "system" fn Java_io_github_ankibase_Core_start<'local>(
 ) -> jstring {
     let config: String = env.get_string(&config).map(Into::into).unwrap_or_default();
     let result = std::panic::catch_unwind(|| start(&config))
-        .unwrap_or_else(|_| json!({"error": "The app's core crashed while starting"}));
+        .unwrap_or_else(|_| json!({"error": messages::text("en", Key::CoreCrashedStarting, &[])}));
     env.new_string(result.to_string()).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }

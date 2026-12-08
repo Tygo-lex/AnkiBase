@@ -8,6 +8,7 @@ use anki::prelude::*;
 use prost::Message;
 
 use crate::engine::{Engine, Failure, Outcome};
+use crate::messages::Key;
 
 /// (service, method) indices of the backend methods the pages use, in Anki 26.09.3's
 /// collection services (rslib's generated `run_service_method`).
@@ -64,10 +65,9 @@ impl Engine {
             }
             _ => {}
         }
-        let &(_, service, index) = METHODS
-            .iter()
-            .find(|(name, _, _)| *name == method)
-            .ok_or_else(|| Failure::new(404, format!("{method} isn't available to pages.")))?;
+        let unavailable = self.msg(Key::PageMethodUnavailable, &[method]);
+        let &(_, service, index) =
+            METHODS.iter().find(|(name, _, _)| *name == method).ok_or_else(|| Failure::new(404, unavailable))?;
         self.col()?.run_service_method(service, index, input).map_err(|error| {
             let message = anki_proto::backend::BackendError::decode(error.as_slice())
                 .map(|e| e.message)
@@ -78,9 +78,10 @@ impl Engine {
 
     /// The Statistics page shows `deck:current`; select the deck first, as Anki Desktop does.
     pub fn select_deck(&mut self, deck_id: i64) -> Outcome<()> {
+        let missing = self.msg(Key::DeckIdNotFound, &[&deck_id.to_string()]);
         let col = self.col()?;
         if col.get_deck(DeckId(deck_id))?.is_none() {
-            return Err(Failure::new(404, format!("Deck not found: {deck_id}")));
+            return Err(Failure::new(404, missing));
         }
         if col.get_current_deck()?.id != DeckId(deck_id) {
             col.set_current_deck(DeckId(deck_id))?;
