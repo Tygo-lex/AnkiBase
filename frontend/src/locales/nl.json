@@ -1426,7 +1426,11 @@
     "attach": "Bestanden toevoegen",
     "placeholder": "Bijv. \"Maak kaarten van de Franse woorden op deze pagina's\"",
     "defaultPrompt": "Maak term/definitie-kaarten van deze bestanden.",
-    "dropHere": "Zet bestanden hier neer"
+    "dropHere": "Zet bestanden hier neer",
+    "needsServer": "De AI-chat draait op je AnkiBase-server. Koppel er een en log in om hem te gebruiken.",
+    "connectServer": "Serverinstellingen",
+    "removeFile": "Bestand verwijderen",
+    "send": "Versturen"
   },
   "aiLinks": {
     "title": "AI-accounts",
