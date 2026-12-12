@@ -9,7 +9,10 @@ packages:
   AnkiBase:
     path: .
 targets:
-  AnkiBase:
+  # Not "AnkiBase": the package's target has that name, and in a project also named AnkiBase
+  # both would build into the same folder ("Multiple commands produce …"). The app stays
+  # AnkiBase.app through PRODUCT_NAME.
+  AnkiBaseApp:
     type: application
     platform: iOS
     configFiles:
@@ -63,10 +66,10 @@ schemes:
   AnkiBase:
     build:
       targets:
-        AnkiBase: all
+        AnkiBaseApp: all
       preActions:
         - name: scripts/xcode.sh prepare
-          settingsTarget: AnkiBase
+          settingsTarget: AnkiBaseApp
           # Without Xcode's environment, which is meant for the app, not for the engine's
           # build. Xcode doesn't stop on a failing pre-action: the target's first script does.
           script: |

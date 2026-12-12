@@ -42,9 +42,9 @@ jobs:
         run: |
           brew install xcodegen protobuf librsvg
           # The scheme's pre-action runs scripts/xcode.sh with an empty environment; its PATH
-          # has /usr/local/bin, so node and npm go there.
-          sudo ln -sf "$(command -v node)" /usr/local/bin/node
-          sudo ln -sf "$(command -v npm)" /usr/local/bin/npm
+          # has /usr/local/bin, so node, npm and cargo go there (the engine is built in the
+          # next steps already; there it only checks that cargo exists).
+          for tool in node npm cargo rustc rustup; do sudo ln -sf "$(command -v $tool)" /usr/local/bin/$tool; done
 
       - name: Rust (version and iPhone target from ios/engine/rust-toolchain.toml)
         working-directory: ios/engine
