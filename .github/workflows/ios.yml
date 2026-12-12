@@ -1,0 +1,101 @@
+name: iPhone app
+
+# An unsigned AnkiBase .ipa, built on a Mac runner with Xcode (ios/scripts/xcode.sh and
+# ios/project.yml). SideStore or AltStore signs it with your Apple ID when you install it.
+# Runs by hand (Actions → iPhone app → Run workflow) and on pushes that change the app.
+# The .ipa is an artifact of the run.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Newest Xcode on the runner
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Tools (XcodeGen, protoc, rsvg-convert)
+        run: |
+          brew install xcodegen protobuf librsvg
+          # The scheme's pre-action runs scripts/xcode.sh with an empty environment; its PATH
+          # has /usr/local/bin, so node and npm go there.
+          sudo ln -sf "$(command -v node)" /usr/local/bin/node
+          sudo ln -sf "$(command -v npm)" /usr/local/bin/npm
+
+      - name: Rust (version and iPhone target from ios/engine/rust-toolchain.toml)
+        working-directory: ios/engine
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ios/engine/target
+          key: ios-${{ hashFiles('ios/engine/Cargo.lock', 'ios/engine/rust-toolchain.toml') }}
+          restore-keys: ios-
+
+      - name: Engine, web UI, Anki's pages and icons
+        working-directory: ios
+        run: scripts/xcode.sh prepare
+
+      - name: Xcode project
+        working-directory: ios
+        run: xcodegen generate --spec project.yml
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild -project AnkiBase.xcodeproj -scheme AnkiBase -configuration Release \
+            -sdk iphoneos -destination generic/platform=iOS -derivedDataPath .build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > .build/xcodebuild.log 2>&1 && status=0 || status=$?
+          grep -E "error:|\*\* BUILD" .build/xcodebuild.log || true
+          if [ "$status" -ne 0 ]; then
+            tail -80 .build/xcodebuild.log
+            echo "== prepare.log (the scheme's pre-action)"; tail -40 .build/xcode/prepare.log 2>/dev/null || true
+            exit 1
+          fi
+
+      - name: Package .ipa
+        id: ipa
+        working-directory: ios
+        run: |
+          version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
+          build=$(plutil -extract CFBundleVersion raw Info.plist)
+          name="AnkiBase-$version-$build-${GITHUB_SHA::7}.ipa"
+          rm -rf .build/ipa && mkdir -p .build/ipa/Payload dist
+          cp -R .build/dd/Build/Products/Release-iphoneos/AnkiBase.app .build/ipa/Payload/
+          (cd .build/ipa && zip -qry "../../dist/$name" Payload)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.ipa.outputs.name }}
+          path: ios/dist/${{ steps.ipa.outputs.name }}
+          retention-days: 30
+          if-no-files-found: error
