@@ -35,18 +35,19 @@ is hetzelfde: je echte Anki-collectie in de browser, Quizlet-modi en AI. Deze fo
 
 ### Installeren
 
-Deze fork draait met Docker vanuit een checkout. Het installatiescript (`install.sh`) en de
+Deze fork draait met Docker. Het installatiescript (`install.sh`) en de
 installatie-instructies verderop horen bij upstream en installeren de upstream-versie.
 
 ```bash
 git clone https://github.com/Tygo-lex/AnkiBase.git ankibase && cd ankibase
 echo "MCP_TOKEN=$(openssl rand -hex 32)" > .env   # alleen nodig voor de MCP-server en de AI-chat
-docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
 
-Open daarna `http://<je server>:8000` voor de installatiewizard. Bijwerken: `git pull` en
-opnieuw `docker compose up -d --build`. Bij elke push naar `main` bouwt GitHub Actions ook
-een image (`ghcr.io/tygo-lex/ankibase`).
+Open daarna `http://<je server>:8000` voor de installatiewizard. Bij elke push naar `main`
+bouwt GitHub Actions het image `ghcr.io/tygo-lex/ankibase:latest`. Bijwerken:
+`git pull && docker compose pull && docker compose up -d`. Zelf bouwen uit de checkout kan
+met `docker compose up -d --build`.
 
 ### iPhone-app
 
