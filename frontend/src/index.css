@@ -551,6 +551,30 @@ html {
   .header-btn { padding: 0 1rem; }
 }
 
+/* ── Phones: lighter chrome, like an app rather than a desktop window ─────── */
+@media (max-width: 767px) {
+  .app-header .header-btn {
+    background: transparent;
+    width: 2.5rem;
+    padding: 0;
+    justify-content: center;
+    border-radius: 999px;
+  }
+  .app-header .header-btn svg { width: 1.3rem; height: 1.3rem; }
+  .app-header .header-btn:active { background: var(--bg-tertiary); }
+  /* Studying fills the screen: the app's header steps aside, the deck's own bar takes the top. */
+  .app-header.studying { display: none; }
+  .study-top { padding-top: var(--safe-top, env(safe-area-inset-top, 0px)); }
+  /* The card takes the room between the top bar and the answer buttons. */
+  .study-card { min-height: calc(100dvh - 13.5rem - var(--safe-top, env(safe-area-inset-top, 0px)) - var(--safe-bottom, env(safe-area-inset-bottom, 0px))); }
+  .study-card.with-modes { min-height: calc(100dvh - 17rem - var(--safe-top, env(safe-area-inset-top, 0px)) - var(--safe-bottom, env(safe-area-inset-bottom, 0px))); }
+}
+/* A row of chips that scrolls sideways (the study modes on a phone). */
+.chip-row { display: flex; gap: 0.5rem; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin: 0 -1rem; padding: 0 1rem; }
+.chip-row::-webkit-scrollbar { display: none; }
+.chip { display: inline-flex; align-items: center; gap: 0.5rem; flex-shrink: 0; height: 2.5rem; padding: 0 0.9rem; border-radius: 999px; background: var(--bg-secondary); color: var(--text-primary); font-size: 0.875rem; font-weight: 500; white-space: nowrap; }
+.chip:active { background: var(--bg-tertiary); }
+
 /* ── The iPhone app: behave like an app, not a web page ──────────────────── */
 html.native,
 html.native body {

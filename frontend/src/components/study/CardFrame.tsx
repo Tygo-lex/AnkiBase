@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from 'i18next';
 import { mediaUrl } from './media';
+import { cardScale } from './cardScale';
 
 /**
  * Renders an Anki card the way Anki does — the note type's own HTML/CSS on a
@@ -58,6 +59,7 @@ function buildDoc(html: string, css: string, token: string, frameId: string, sid
   const needsMath = /\\\(|\\\[|\$\$/.test(body);
   const base = `
     html,body{margin:0;padding:0;background:transparent}
+    html{zoom:${cardScale()}}
     body{color:${t.text};font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:20px;line-height:1.5;text-align:center;padding:28px 22px;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}
     body.nightMode{background-color:transparent;color:${t.text}}
     img{max-width:100%;height:auto}

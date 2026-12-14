@@ -28,7 +28,29 @@ const LEARN_VARIANTS = {
   write: { labelKey: 'quizlet.mode.write', Icon: WriteIcon },
 } as const;
 
-export function ModeGrid({ mobile = false, activeMode = 'flashcards', onModeClick }: { mobile?: boolean; activeMode?: StudyMode | null; onModeClick?: (id: StudyMode) => void }) {
+/** On a phone, above an Anki deck: one row of chips that scrolls sideways, Learn and Write
+ *  side by side. `exclude` leaves modes out (Flashcards on Anki decks: Anki itself is that). */
+export function ModeChips({ onModeClick, exclude = [] }: { onModeClick: (id: StudyMode) => void; exclude?: StudyMode[] }) {
+  const { t } = useTranslation();
+  const items: { id: StudyMode; labelKey: string; Icon: typeof FlashcardsIcon }[] = [
+    ...MODES.filter(m => m.active && m.id !== 'learn').map(({ id, labelKey, Icon }) => ({ id, labelKey, Icon })),
+    { id: 'learn' as StudyMode, ...LEARN_VARIANTS.learn }, { id: 'write' as StudyMode, ...LEARN_VARIANTS.write },
+  ].filter(m => !exclude.includes(m.id))
+    .sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
+  return (
+    <div className="chip-row">
+      {items.map(({ id, labelKey, Icon }) => (
+        <button key={id} className="chip" onClick={() => onModeClick(id)}>
+          <Icon className="w-5 h-5 shrink-0" style={{ color: 'rgba(var(--accent-rgb), 0.55)' }} />
+          {t(labelKey)}
+        </button>
+      ))}
+    </div>
+  );
+}
+const ORDER: StudyMode[] = ['learn', 'write', 'test', 'match', 'blocks', 'blast', 'flashcards'];
+
+export function ModeGrid({ mobile = false, activeMode = 'flashcards', onModeClick, exclude = [] }: { mobile?: boolean; activeMode?: StudyMode | null; onModeClick?: (id: StudyMode) => void; exclude?: StudyMode[] }) {
   const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -58,7 +80,7 @@ export function ModeGrid({ mobile = false, activeMode = 'flashcards', onModeClic
 
   return (
     <div className={mobile ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-3 gap-2'}>
-      {MODES.map(({ id, labelKey, Icon, active }) => {
+      {MODES.filter(m => !exclude.includes(m.id)).map(({ id, labelKey, Icon, active }) => {
         if (id === 'learn') {
           const shown = activeMode === 'write' ? 'write' : 'learn';
           const other = shown === 'learn' ? 'write' : 'learn';

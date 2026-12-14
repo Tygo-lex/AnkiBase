@@ -438,6 +438,10 @@
     "quizletOnAnki": {
       "title": "Quizlet modes on Anki decks",
       "description": "Shows Flashcards, Learn, Test, Blocks, Blast and Match above every Anki deck in this profile. Practising there doesn't change Anki's schedule."
+    },
+    "cardScale": {
+      "title": "Card text size",
+      "description": "How large cards are shown on this device."
     }
   },
   "maker": {
@@ -1442,5 +1446,13 @@
     "linkCodex": "Link ChatGPT",
     "codexStep": "Open this page, log in with ChatGPT and enter the code:",
     "waiting": "Waiting for confirmation…"
+  },
+  "fieldPicker": {
+    "title": "Term and definition",
+    "button": "Fields",
+    "description": "Pick which of the note's fields the modes show as the term and as the definition. Pick more than one to show them together.",
+    "term": "Term",
+    "definition": "Definition",
+    "save": "Save"
   }
 }

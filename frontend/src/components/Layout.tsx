@@ -187,7 +187,7 @@ export function Layout() {
   return (
     <div className="min-h-dvh flex flex-col bg-(--bg-primary)">
       {/* Header: stays put, and covers the status bar / Dynamic Island area while scrolling */}
-      <header className="app-header sticky top-0 z-40 bg-(--bg-secondary)">
+      <header className={`app-header sticky top-0 z-40 bg-(--bg-secondary) ${studyingAnki ? 'studying' : ''}`}>
         <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-8 h-14 flex items-center justify-between w-full gap-2">
           <Link to="/" className="flex items-center gap-2 hover-opacity-80 transition-opacity shrink-0">
             <Logo className="w-7 h-7" />

@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Undo2, Volume2, PartyPopper, Loader2, AlertTriangle } from 'lucide-react';
-import { ankiStudy, decks, review, type ReviewCard, type ReviewState } from '../api';
+import { ankiStudy, decks, review, type AvTag, type ReviewCard, type ReviewState } from '../api';
 import { useSessionSaver } from '../hooks/useSessionSaver';
 import { StudyHub } from './StudyHub';
 import { CardFrame } from './study/CardFrame';
 import { mediaUrl } from './study/media';
 import { useKeepAudioAwake } from '../audioKeeper';
-import { ModeGrid, type StudyMode } from './quizlet/ModeGrid';
+import { ModeChips, ModeGrid, type StudyMode } from './quizlet/ModeGrid';
+import { speak } from './study/speech';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 
 /** Again / Hard / Good / Easy — same colors as the stats page. */
 const BUTTONS: Record<number, { label: string; color: string }> = {
@@ -42,10 +44,14 @@ function Reviewer({ deckId }: { deckId: number }) {
   const [error, setError] = useState<string | null>(null);
   const [reviewed, setReviewed] = useState(0);
   const [flash, setFlash] = useState<number | null>(null);
+  // Quizlet's modes above the deck (Settings → Studying).
+  const [modesOn, setModesOn] = useState(false);
+  useEffect(() => { ankiStudy.enabled().then(r => setModesOn(r.enabled)).catch(() => {}); }, []);
   // Bluetooth headphones stay awake while the deck is open (Settings → Studying).
   useKeepAudioAwake(true);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const queueRef = useRef<string[]>([]);
+  const stopSpeechRef = useRef<(() => void) | null>(null);
+  const queueRef = useRef<AvTag[]>([]);
 
   // Deck name from its id (names only — cheap).
   useEffect(() => {
@@ -69,17 +75,29 @@ function Reviewer({ deckId }: { deckId: number }) {
     return idx.length ? Math.max(...idx) + 1 : soundsIn(card.question).length;
   }, [card]);
 
+  // What each side plays, in the order of its play markers: from the server when it sends it
+  // (sound files and {{tts}}), otherwise the [sound:] files found on the card.
+  const qAv = useMemo<AvTag[]>(() => card?.av?.q ?? sounds.slice(0, qSoundCount).map(file => ({ type: 'sound', file })), [card, sounds, qSoundCount]);
+  const aAv = useMemo<AvTag[]>(() => card?.av?.a ?? sounds.slice(qSoundCount).map(file => ({ type: 'sound', file })), [card, sounds, qSoundCount]);
+  const hasAv = qAv.length + aAv.length > 0;
+
   // --- audio --------------------------------------------------------------------------
-  const stopAudio = () => { queueRef.current = []; audioRef.current?.pause(); audioRef.current = null; };
+  const stopAudio = () => {
+    queueRef.current = [];
+    audioRef.current?.pause(); audioRef.current = null;
+    stopSpeechRef.current?.(); stopSpeechRef.current = null;
+  };
   const token = state?.media_token ?? '';
-  const playQueue = useCallback((files: string[]) => {
+  const playQueue = useCallback((items: AvTag[]) => {
     stopAudio();
-    if (!token || !files.length) return;
-    queueRef.current = [...files];
+    if (!items.length) return;
+    queueRef.current = [...items];
     const next = () => {
-      const f = queueRef.current.shift();
-      if (!f) return;
-      const a = new Audio(mediaUrl(f, token));
+      const item = queueRef.current.shift();
+      if (!item) return;
+      if (item.type === 'tts') { stopSpeechRef.current = speak(item, next); return; }
+      if (!token) return next();
+      const a = new Audio(mediaUrl(item.file, token));
       audioRef.current = a;
       a.onended = next; a.onerror = next;
       a.play().catch(next);
@@ -88,14 +106,14 @@ function Reviewer({ deckId }: { deckId: number }) {
   }, [token]);
 
   // Autoplay: question audio when a card appears, the answer's own audio on reveal (like Anki).
-  useEffect(() => { if (card) playQueue(sounds.slice(0, qSoundCount)); return stopAudio; }, [card, sounds, qSoundCount, playQueue]);
+  useEffect(() => { if (card) playQueue(qAv); return stopAudio; }, [card, qAv, playQueue]);
 
   // --- actions ------------------------------------------------------------------------
   const reveal = useCallback(() => {
     if (!card || revealed) return;
     setRevealed(true);
-    playQueue(sounds.slice(qSoundCount));
-  }, [card, revealed, playQueue, sounds, qSoundCount]);
+    playQueue(aAv);
+  }, [card, revealed, playQueue, aAv]);
 
   const answer = useCallback(async (ease: number) => {
     if (!card || !deck || !revealed || busy) return;
@@ -128,8 +146,8 @@ function Reviewer({ deckId }: { deckId: number }) {
     if (k.ctrl && (k.key === 'z' || k.key === 'Z')) { undo(); return; }
     if (k.key === ' ' || k.key === 'Enter') { if (!revealed) reveal(); else answer(3); return; }
     if (revealed && ['1', '2', '3', '4'].includes(k.key)) { answer(Number(k.key)); return; }
-    if (k.key === 'r' || k.key === 'R') playQueue(revealed ? sounds : sounds.slice(0, qSoundCount));
-  }, [revealed, reveal, answer, undo, playQueue, sounds, qSoundCount]);
+    if (k.key === 'r' || k.key === 'R') playQueue(revealed ? [...qAv, ...aAv] : qAv);
+  }, [revealed, reveal, answer, undo, playQueue, qAv, aAv]);
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -155,7 +173,7 @@ function Reviewer({ deckId }: { deckId: number }) {
   // --- render ---------------------------------------------------------------------------
   const crumbs = deck?.split('::') ?? [];
   const header = (
-    <div className="flex items-center gap-3">
+    <div className="study-top flex items-center gap-3">
       <Link to="/" className="icon-btn shrink-0" title={t('study.backToDecks')}><ArrowLeft className="w-4 h-4" /></Link>
       <div className="min-w-0 flex-1">
         {crumbs.length > 1 && <p className="text-[11px] text-(--text-secondary) truncate">{crumbs.slice(0, -1).join(' › ')}</p>}
@@ -172,7 +190,8 @@ function Reviewer({ deckId }: { deckId: number }) {
     </div>
   );
   // The mode tiles step aside once you start reviewing.
-  const modeBar = !reviewed && !revealed && <AnkiModeBar deckId={deckId} />;
+  const showModes = modesOn && !reviewed && !revealed;
+  const modeBar = showModes && <AnkiModeBar deckId={deckId} />;
 
   if (error) {
     return (
@@ -226,16 +245,19 @@ function Reviewer({ deckId }: { deckId: number }) {
       {header}
 {modeBar}
 
-      <div key={card.card_id} className="card !p-0 overflow-hidden relative anim-card transition-shadow duration-200"
+      <div key={card.card_id} className={`card !p-0 overflow-hidden relative anim-card transition-shadow duration-200 study-card flex flex-col justify-center ${showModes ? 'with-modes' : ''}`}
         style={flash ? { boxShadow: `0 0 0 2px ${BUTTONS[flash].color}` } : undefined}>
         <CardFrame html={revealed ? card.answer : card.question} css={card.css} token={state.media_token}
           side={revealed ? 'a' : 'q'} events={{
             onTap: () => { if (!revealed) reveal(); },
             onKey,
-            onPlay: (i, side) => { const f = sounds[i]; if (f) playQueue([f]); else if (side === 'q') playQueue(sounds.slice(0, qSoundCount)); },
+            onPlay: (i, side) => {
+              const item = card.av ? (side === 'q' ? qAv : aAv)[i] : (sounds[i] ? { type: 'sound' as const, file: sounds[i] } : undefined);
+              playQueue(item ? [item] : side === 'q' ? qAv : aAv);
+            },
           }} />
-        {sounds.length > 0 && (
-          <button onClick={() => playQueue(revealed ? sounds : sounds.slice(0, qSoundCount))} title={t('study.replay')}
+        {hasAv && (
+          <button onClick={() => playQueue(revealed ? [...qAv, ...aAv] : qAv)} title={t('study.replay')}
             className="absolute top-3 right-3 icon-btn"><Volume2 className="w-4 h-4" /></button>
         )}
         {busy && <div className="absolute inset-0 bg-(--bg-secondary)/40 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin" /></div>}
@@ -271,13 +293,14 @@ function Reviewer({ deckId }: { deckId: number }) {
   );
 }
 
-/** Quizlet's mode tiles above an Anki deck (per-profile setting). Practising there never answers Anki cards. */
+/** Quizlet's modes above an Anki deck (per-profile setting). Practising there never answers Anki
+ *  cards. No Flashcards: on an Anki deck that's what Anki's own reviewer does, and better. */
 function AnkiModeBar({ deckId }: { deckId: number }) {
   const navigate = useNavigate();
-  const [enabled, setEnabled] = useState(false);
-  useEffect(() => { ankiStudy.enabled().then(r => setEnabled(r.enabled)).catch(() => {}); }, []);
-  if (!enabled) return null;
+  const phone = useMediaQuery('(max-width: 639px)');
   const open = (mode: StudyMode) =>
     ankiStudy.open(deckId).then(r => navigate(`/quizlet/${r.quizlet_deck_id}/study?mode=${mode}&anki=${deckId}`));
-  return <ModeGrid activeMode={null} onModeClick={open} />;
+  return phone
+    ? <ModeChips onModeClick={open} exclude={['flashcards']} />
+    : <ModeGrid activeMode={null} onModeClick={open} exclude={['flashcards']} />;
 }

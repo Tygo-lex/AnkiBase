@@ -204,9 +204,15 @@ export const media = {
 };
 
 // Studying through Anki's reviewer
+/** What [anki:play:q:N] / [anki:play:a:N] play: an audio file, or text for the device's voice ({{tts}}). */
+export type AvTag =
+  | { type: 'sound'; file: string }
+  | { type: 'tts'; text: string; lang: string; voices?: string[]; speed?: number };
 export interface ReviewCard {
   card_id: number; question: string; answer: string; css: string; model: string | null; deck: string | null;
   buttons: number[]; next_reviews: string[]; fields: { name: string; value: string }[];
+  /** Per side, in the order of the play markers. Older servers leave it out. */
+  av?: { q: AvTag[]; a: AvTag[] };
 }
 export interface ReviewState {
   card: ReviewCard | null; counts: { new: number; learn: number; review: number };
@@ -777,7 +783,12 @@ export const ankiStudy = {
   enabled: () => fetchAPI<{ enabled: boolean }>('/settings/quizlet-on-anki'),
   setEnabled: (enabled: boolean) =>
     fetchAPI<{ enabled: boolean }>('/settings/quizlet-on-anki', { method: 'PUT', body: JSON.stringify({ enabled }) }),
+  /** Which note fields are the term and the definition in the Quizlet modes. */
+  fields: (ankiDeckId: number) => fetchAPI<AnkiFields>(`/anki-study/${ankiDeckId}/fields`),
+  setFields: (ankiDeckId: number, front: string[], back: string[]) =>
+    fetchAPI<AnkiFields>(`/anki-study/${ankiDeckId}/fields`, { method: 'PUT', body: JSON.stringify({ front, back }) }),
 };
+export interface AnkiFields { fields: string[]; front: string[]; back: string[] }
 
 export interface MakerNote { note_id: number; model: string; fields: Record<string, string>; tags: string[]; simple: boolean }
 export interface MakerRow { note_id?: number | null; term: string; definition: string; term_image?: string | null; definition_image?: string | null }
