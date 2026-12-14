@@ -46,12 +46,35 @@ fn day() -> String {
 
 // Cards ------------------------------------------------------------------------------
 
-/// One card of an anchor: a note's first two fields. Its id is the note's id.
+/// One card of an anchor: a note's term and definition fields. Its id is the note's id.
 pub struct Card {
     pub id: i64,
     pub front: String,
     pub back: String,
     pub image: Option<String>,
+}
+
+/// The note fields that are the term (`front`) and the definition (`back`).
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Choice {
+    pub front: Vec<String>,
+    pub back: Vec<String>,
+}
+
+/// An Anki deck's fields and which of them are term and definition.
+pub struct AnchorFields {
+    /// Every field of the note types used in the deck, most-used note type first.
+    pub fields: Vec<String>,
+    /// What is used now: the saved choice, or the default.
+    pub choice: Choice,
+    /// Whether that is the default (the first two fields of the most-used note type).
+    pub is_default: bool,
+}
+
+impl AnchorFields {
+    pub fn json(&self) -> Value {
+        json!({"fields": self.fields, "front": self.choice.front, "back": self.choice.back})
+    }
 }
 
 /// The first `<img>` of `html`'s file name.
@@ -68,32 +91,98 @@ fn one_line(html: &str) -> String {
     plain_text(&breaks.replace_all(html, " ")).replace("&nbsp;", " ").trim().to_string()
 }
 
+/// One side of a card: the non-empty chosen fields as text, joined with " · ".
+fn side_text(chosen: &[String], values: &[String], names: &[String]) -> (String, Option<String>) {
+    let chosen: Vec<&String> = chosen.iter().filter_map(|name| names.iter().position(|f| f == name).and_then(|i| values.get(i))).collect();
+    let text: Vec<String> = chosen.iter().map(|html| one_line(html)).filter(|text| !text.is_empty()).collect();
+    (text.join(" · "), chosen.iter().find_map(|html| first_image(html)))
+}
+
 impl Engine {
-    /// The title of an Anki deck and its cards: its notes (subdecks included) with something
-    /// on both sides, oldest first.
-    pub fn anchor_cards(&mut self, deck_id: i64) -> Outcome<(String, Vec<Card>)> {
+    /// An Anki deck's title, its notes (subdecks included, oldest first), the field names of
+    /// each note's note type, and the deck's fields and choice (`saved` is the stored one).
+    fn anchor_scan(&mut self, deck_id: i64, saved: Option<Choice>) -> Outcome<Scan> {
         let missing = self.msg(Key::DeckMissing, &[]);
         let col = self.col()?;
         let title = col.get_deck(DeckId(deck_id))?.ok_or_else(|| Failure::new(404, missing))?.human_name();
         let mut note_ids = col.search_notes_unordered(search_text("deck:", &title).as_str())?;
         note_ids.sort();
-        let mut cards = Vec::new();
+        let mut notes = Vec::new();
+        let mut names: BTreeMap<i64, Vec<String>> = BTreeMap::new();
+        let mut used: BTreeMap<i64, usize> = BTreeMap::new();
         for nid in note_ids {
             let Some(note) = col.storage.get_note(nid)? else { continue };
-            let side = |index: usize| note.fields().get(index).cloned().unwrap_or_default();
-            let (front, back) = (side(0), side(1));
-            if one_line(&front).is_empty() || one_line(&back).is_empty() {
+            let ntid = note.notetype_id.0;
+            if !names.contains_key(&ntid) {
+                let fields = col.get_notetype(note.notetype_id)?.map(|nt| nt.fields.iter().map(|f| f.name.clone()).collect());
+                names.insert(ntid, fields.unwrap_or_default());
+            }
+            *used.entry(ntid).or_default() += 1;
+            notes.push(note);
+        }
+        // Most-used note type first (the older id wins a tie).
+        let mut order: Vec<i64> = used.keys().copied().collect();
+        order.sort_by_key(|ntid| (std::cmp::Reverse(used[ntid]), *ntid));
+        let mut fields: Vec<String> = Vec::new();
+        for ntid in &order {
+            for name in &names[ntid] {
+                if !fields.contains(name) {
+                    fields.push(name.clone());
+                }
+            }
+        }
+        let main = order.first().map(|ntid| &names[ntid]);
+        let default = Choice {
+            front: main.and_then(|n| n.first()).cloned().into_iter().collect(),
+            back: main.and_then(|n| n.get(1)).cloned().into_iter().collect(),
+        };
+        // A saved choice only counts while its fields still exist and each side has one.
+        let saved = saved
+            .map(|c| Choice {
+                front: c.front.into_iter().filter(|f| fields.contains(f)).collect(),
+                back: c.back.into_iter().filter(|f| fields.contains(f)).collect(),
+            })
+            .filter(|c| !c.front.is_empty() && !c.back.is_empty());
+        let choice = saved.unwrap_or_else(|| default.clone());
+        let is_default = choice == default;
+        Ok(Scan { title, notes, names, info: AnchorFields { fields, choice, is_default } })
+    }
+
+    /// The fields of an Anki deck and the choice for term and definition.
+    pub fn anchor_fields(&mut self, deck_id: i64, saved: Option<Choice>) -> Outcome<AnchorFields> {
+        Ok(self.anchor_scan(deck_id, saved)?.info)
+    }
+
+    /// The title of an Anki deck and its cards: its notes (subdecks included) with something
+    /// on both sides, oldest first.
+    pub fn anchor_cards(&mut self, deck_id: i64, saved: Option<Choice>) -> Outcome<(String, Vec<Card>)> {
+        let scan = self.anchor_scan(deck_id, saved)?;
+        let choice = &scan.info.choice;
+        let mut cards = Vec::new();
+        for note in &scan.notes {
+            let (front, back, image) = if scan.info.is_default {
+                // Without a choice: the first two fields, whatever the note type calls them.
+                let side = |index: usize| note.fields().get(index).cloned().unwrap_or_default();
+                let (front, back) = (side(0), side(1));
+                let image = first_image(&front).or_else(|| first_image(&back));
+                (one_line(&front), one_line(&back), image)
+            } else {
+                let names = scan.names.get(&note.notetype_id.0).map(Vec::as_slice).unwrap_or_default();
+                let (front, front_image) = side_text(&choice.front, note.fields(), names);
+                let (back, back_image) = side_text(&choice.back, note.fields(), names);
+                (front, back, front_image.or(back_image))
+            };
+            if front.is_empty() || back.is_empty() {
                 continue;
             }
-            let image = first_image(&front).or_else(|| first_image(&back));
-            cards.push(Card { id: nid.0, front: one_line(&front), back: one_line(&back), image });
+            cards.push(Card { id: note.id.0, front, back, image });
         }
-        Ok((title, cards))
+        Ok((scan.title, cards))
     }
 
     /// The anchor as the web UI reads a Quizlet set, with media links like the server's.
-    pub fn anchor_deck(&mut self, deck_id: i64) -> Outcome<Value> {
-        let (title, cards) = self.anchor_cards(deck_id)?;
+    pub fn anchor_deck(&mut self, deck_id: i64, saved: Option<Choice>) -> Outcome<Value> {
+        let (title, cards) = self.anchor_cards(deck_id, saved)?;
         let token = utf8_percent_encode(&self.media_token, URL_PART).to_string();
         let cards: Vec<Value> = cards
             .iter()
@@ -132,6 +221,15 @@ impl Engine {
     }
 }
 
+/// What `anchor_scan` read of a deck.
+struct Scan {
+    title: String,
+    notes: Vec<Note>,
+    /// Note type id → its field names.
+    names: BTreeMap<i64, Vec<String>>,
+    info: AnchorFields,
+}
+
 // Progress ---------------------------------------------------------------------------
 
 /// What the phone keeps of one anchor.
@@ -144,6 +242,9 @@ struct Progress {
     studied_today: u64,
     /// Mode → saved game.
     states: BTreeMap<String, Value>,
+    /// Which note fields are term and definition; None: the first two.
+    #[serde(default)]
+    choice: Option<Choice>,
 }
 
 /// The phone's progress of every anchor: one file per anchor, so a saved game is small to write.
@@ -188,10 +289,20 @@ impl LocalAnchors {
         read(&self.load(anchor))
     }
 
-    /// Forget everything about an anchor.
+    /// Forget everything about an anchor, except which fields are term and definition (a
+    /// setting of the Anki deck, as on the server).
     fn clear(&self, anchor: i64) {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        let _ = std::fs::remove_file(self.path(anchor));
+        match self.load(anchor).choice {
+            Some(choice) => self.save(anchor, &Progress { choice: Some(choice), ..Progress::default() }),
+            None => {
+                let _ = std::fs::remove_file(self.path(anchor));
+            }
+        }
+    }
+
+    fn choice(&self, anchor: i64) -> Option<Choice> {
+        self.read(anchor, |p| p.choice.clone())
     }
 
     fn toggle_favorite(&self, anchor: i64, card: i64) -> bool {
@@ -235,6 +346,8 @@ pub fn route(app: &App, request: &Request) -> Option<Reply> {
     let body = || serde_json::from_slice::<Value>(&request.body).unwrap_or(Value::Null);
     Some(match (request.method.as_str(), segments.as_slice()) {
         ("POST", ["anki-study", id]) => open(app, id, &language),
+        ("GET", ["anki-study", id, "fields"]) => fields(app, id, None, &language),
+        ("PUT", ["anki-study", id, "fields"]) => fields(app, id, Some(&body()), &language),
         ("GET", ["settings", "quizlet-on-anki"]) => Reply::ok(json!({"enabled": app.quizlet_on_anki()})),
         ("PUT", ["settings", "quizlet-on-anki"]) => match body()["enabled"].as_bool() {
             Some(enabled) => {
@@ -259,11 +372,40 @@ pub fn route(app: &App, request: &Request) -> Option<Reply> {
 /// `POST /api/anki-study/{anki_deck_id}`: the anchor of an Anki deck.
 fn open(app: &App, id: &str, language: &str) -> Reply {
     let Ok(deck_id) = id.parse::<i64>() else { return Reply::error(404, messages::text(language, Key::DeckMissing, &[])) };
-    match app.with_engine(|engine| engine.anchor_cards(deck_id).map(|_| ())) {
+    let saved = app.local_anchors().choice(anchor_id(deck_id));
+    match app.with_engine(|engine| engine.anchor_cards(deck_id, saved).map(|_| ())) {
         Ok(Ok(())) => Reply::ok(json!({"quizlet_deck_id": anchor_id(deck_id)})),
         Ok(Err(failure)) => crate::api::failure(failure),
         Err(reply) => reply,
     }
+}
+
+/// `GET`/`PUT /api/anki-study/{anki_deck_id}/fields`: which note fields are term and definition.
+fn fields(app: &App, id: &str, put: Option<&Value>, language: &str) -> Reply {
+    let Ok(deck_id) = id.parse::<i64>() else { return Reply::error(404, messages::text(language, Key::DeckMissing, &[])) };
+    let anchors = app.local_anchors();
+    let anchor = anchor_id(deck_id);
+    let saved = anchors.choice(anchor);
+    let current = match app.with_engine(|engine| engine.anchor_fields(deck_id, saved)) {
+        Ok(Ok(current)) => current,
+        Ok(Err(failure)) => return crate::api::failure(failure),
+        Err(reply) => return reply,
+    };
+    let Some(body) = put else { return Reply::ok(current.json()) };
+    let names = |side: &str| -> Option<Vec<String>> {
+        body[side].as_array()?.iter().map(|name| name.as_str().map(String::from)).collect()
+    };
+    let (Some(front), Some(back)) = (names("front"), names("back")) else {
+        return Reply::error(400, messages::text(language, Key::FieldsInvalid, &[]));
+    };
+    let valid = |side: &Vec<String>| !side.is_empty() && side.iter().all(|name| current.fields.contains(name));
+    if !valid(&front) || !valid(&back) {
+        return Reply::error(400, messages::text(language, Key::FieldsInvalid, &[]));
+    }
+    let choice = Choice { front, back };
+    let answer = json!({"fields": current.fields, "front": choice.front, "back": choice.back});
+    anchors.change(anchor, |p| p.choice = Some(choice));
+    Reply::ok(answer)
 }
 
 fn from_engine(result: Result<Outcome<Value>, Reply>) -> Reply {
@@ -280,7 +422,7 @@ fn deck_route(app: &App, method: &str, deck_id: i64, rest: &[&str], request: &Re
     let anchors = app.local_anchors();
     let text = |key| messages::text(language, key, &[]);
     match (method, rest) {
-        ("GET", []) => from_engine(app.with_engine(|engine| engine.anchor_deck(deck_id))),
+        ("GET", []) => from_engine(app.with_engine(|engine| engine.anchor_deck(deck_id, anchors.choice(anchor)))),
         ("DELETE", []) => {
             anchors.clear(anchor);
             app.local_sessions().forget(&anchor.to_string());
@@ -299,6 +441,13 @@ fn deck_route(app: &App, method: &str, deck_id: i64, rest: &[&str], request: &Re
             else {
                 return Reply::error(422, text(Key::CardNotFound));
             };
+            if let Some(choice) = anchors.choice(anchor) {
+                // Only the first two fields can be edited here; with another choice the deck maker can't show the card.
+                let current = app.with_engine(|engine| engine.anchor_fields(deck_id, Some(choice)));
+                if matches!(current, Ok(Ok(ref current)) if !current.is_default) {
+                    return Reply::error(409, text(Key::EditInMaker));
+                }
+            }
             from_engine(app.with_engine(|engine| engine.anchor_update_card(card, front, back)))
         }
         ("POST", ["review"]) => match (body["card_id"].as_i64(), body["ease"].as_i64()) {
@@ -311,7 +460,7 @@ fn deck_route(app: &App, method: &str, deck_id: i64, rest: &[&str], request: &Re
         (method, ["state", mode]) => state_route(app, method, anchor, mode, body, language),
         ("GET", ["words"]) => {
             let side = if request.query("side").as_deref() == Some("definition") { "definition" } else { "term" };
-            from_engine(app.with_engine(|engine| engine.anchor_cards(deck_id)).map(|cards| cards.map(|(title, cards)| {
+            from_engine(app.with_engine(|engine| engine.anchor_cards(deck_id, anchors.choice(anchor))).map(|cards| cards.map(|(title, cards)| {
                 words(&title, &cards, side, &anchors.read(anchor, |p| (p.favorites.clone(), p.missed.clone())),
                       &app.local_sessions().state("quizlet-learn", &anchor.to_string()))
             })))

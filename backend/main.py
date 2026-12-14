@@ -26,6 +26,7 @@ from database import (
     rename_quizlet_deck, record_quizlet_review, get_quizlet_daily_counts,
     get_quizlet_deck_stats, get_quizlet_favorites, toggle_quizlet_favorite,
     update_quizlet_card, get_or_create_anki_anchor, anki_deck_id_of_anchor,
+    get_anki_study_fields, set_anki_study_fields,
     get_quizlet_study_state, set_quizlet_study_state, delete_quizlet_study_state,
     list_study_sessions, get_study_session, upsert_study_session, delete_study_session,
     get_quizlet_stats_data, search_quizlet_cards, add_quizlet_card, get_quizlet_set_words,
@@ -2412,6 +2413,46 @@ async def anki_study_anchor(anki_deck_id: int, client: AnkiConnectClient = Depen
     return {"quizlet_deck_id": get_or_create_anki_anchor(anki_deck_id, title)}
 
 
+async def _anki_deck_notes(client: AnkiConnectClient, anki_deck_id: int) -> tuple[str, list[dict]]:
+    """An Anki deck's name and its notes (subdecks included)."""
+    decks = await client.get_deck_names_and_ids()
+    name = next((n for n, did in decks.items() if did == anki_deck_id), None)
+    if name is None:
+        raise HTTPException(status_code=404, detail="Anki deck not found")
+    escaped = name.replace("\\", "\\\\").replace('"', '\\"')
+    note_ids = await client.find_notes(f'"deck:{escaped}"')
+    return name, (await client.get_notes_info(note_ids) if note_ids else [])
+
+
+def _fields_answer(info: dict) -> dict:
+    return {"fields": info["fields"], "front": info["front"], "back": info["back"]}
+
+
+class AnkiStudyFieldsRequest(BaseModel):
+    front: list[str] = []
+    back: list[str] = []
+
+
+@app.get("/api/anki-study/{anki_deck_id}/fields")
+async def anki_study_fields(anki_deck_id: int, client: AnkiConnectClient = Depends(get_anki_client), _: dict = Depends(require_auth)):
+    """The note fields of an Anki deck and which of them are term and definition."""
+    from anki_cards import deck_fields
+    _, notes = await _anki_deck_notes(client, anki_deck_id)
+    return _fields_answer(deck_fields(notes, get_anki_study_fields(anki_deck_id)))
+
+
+@app.put("/api/anki-study/{anki_deck_id}/fields")
+async def anki_study_set_fields(anki_deck_id: int, request: AnkiStudyFieldsRequest, client: AnkiConnectClient = Depends(get_anki_client), _: dict = Depends(require_auth)):
+    from anki_cards import deck_fields
+    _, notes = await _anki_deck_notes(client, anki_deck_id)
+    fields = deck_fields(notes)["fields"]
+    for side in (request.front, request.back):
+        if not side or any(f not in fields for f in side):
+            raise HTTPException(status_code=400, detail="Choose at least one field of this deck for the term and for the definition")
+    set_anki_study_fields(anki_deck_id, request.front, request.back)
+    return {"fields": fields, "front": request.front, "back": request.back}
+
+
 class MakerRow(BaseModel):
     note_id: Optional[int] = None
     term: str
@@ -2545,14 +2586,8 @@ async def quizlet_get_deck(deck_id: int, user: dict = Depends(require_auth)):
         import review
         from urllib.parse import quote
         from anki_cards import notes_to_cards
-        client = get_anki_client()
-        decks = await client.get_deck_names_and_ids()
-        name = next((n for n, did in decks.items() if did == anki_id), None)
-        if name is None:
-            raise HTTPException(status_code=404, detail="Anki deck not found")
-        escaped = name.replace("\\", "\\\\").replace('"', '\\"')
-        note_ids = await client.find_notes(f'"deck:{escaped}"')  # includes subdecks
-        deck["cards"] = notes_to_cards(await client.get_notes_info(note_ids)) if note_ids else []
+        _, notes = await _anki_deck_notes(get_anki_client(), anki_id)
+        deck["cards"] = notes_to_cards(notes, get_anki_study_fields(anki_id))
         deck["card_count"] = len(deck["cards"])
         token = review.media_token(security.signing_key(), user["user_id"], (get_active_account() or {}).get("id", 0))
         for c in deck["cards"]:
@@ -2602,8 +2637,15 @@ class QuizletCardUpdateRequest(BaseModel):
 
 @app.patch("/api/quizlet/decks/{deck_id}/cards/{card_id}")
 async def quizlet_update_card(deck_id: int, card_id: int, request: QuizletCardUpdateRequest, _: str = Depends(require_auth)):
-    if anki_deck_id_of_anchor(deck_id) is not None:
+    anki_id = anki_deck_id_of_anchor(deck_id)
+    if anki_id is not None:
         client = get_anki_client()
+        saved = get_anki_study_fields(anki_id)
+        if saved:
+            from anki_cards import deck_fields
+            _, notes = await _anki_deck_notes(client, anki_id)
+            if not deck_fields(notes, saved)["is_default"]:
+                raise HTTPException(status_code=409, detail="Edit this card in the deck maker")
         info = await client.get_notes_info([card_id])
         if not info:
             raise HTTPException(status_code=404, detail="Card not found")

@@ -133,3 +133,69 @@ fn anchors_stay_on_the_phone_while_real_quizlet_sets_go_to_the_server() {
 fn phone_pending(app: &ankibase_engine::App) -> i64 {
     ok(app, "GET", "/api/app", Value::Null)["pending"].as_i64().unwrap()
 }
+
+#[test]
+fn choosing_the_fields_of_an_anki_deck() {
+    let tmp = temp_dir("anchor-fields");
+    let phone = app(&tmp, None);
+    add_notes_of_type(&phone, "Chinees::HSK1", "Chinees", &["Voorkant", "Pinyin", "Betekenis"], "{{Voorkant}}", "{{Betekenis}}", &[
+        &["<b>你好</b>", "nǐ&nbsp;hǎo[sound:a.mp3]", "hallo<br>dag"],
+        &["谢谢", "", "dank je <img src=\"x.png\">"],
+        &["", "", "geen voorkant"],
+    ]);
+    add_notes_of_type(&phone, "Chinees", "Zinnen", &["Zin", "Betekenis", "Extra"], "{{Zin}}", "{{Betekenis}}", &[&["我爱你", "ik hou van jou", ""]]);
+    let deck_id = ok(&phone, "GET", "/api/decks", Value::Null)["decks"]["Chinees"].as_i64().unwrap();
+    let fields_url = format!("/api/anki-study/{deck_id}/fields");
+    let anchor = ok(&phone, "POST", &format!("/api/anki-study/{deck_id}"), Value::Null)["quizlet_deck_id"].as_i64().unwrap();
+    let base = format!("/api/quizlet/decks/{anchor}");
+
+    // Most-used note type first, no duplicates; the default is its first two fields.
+    let default = ok(&phone, "GET", &fields_url, Value::Null);
+    assert_eq!(default["fields"], json!(["Voorkant", "Pinyin", "Betekenis", "Zin", "Extra"]));
+    assert_eq!((default["front"].clone(), default["back"].clone()), (json!(["Voorkant"]), json!(["Pinyin"])));
+    assert_eq!(call(&phone, "GET", "/api/anki-study/12345/fields", Value::Null).0, 404);
+    let cards = ok(&phone, "GET", &base, Value::Null);
+    assert_eq!(cards["card_count"], 2, "the default is still the first two fields of every note");
+    let note = cards["cards"][0]["id"].as_i64().unwrap();
+
+    // Refused: an empty side, an unknown field, no lists.
+    for body in [json!({"front": [], "back": ["Pinyin"]}), json!({"front": ["Voorkant"], "back": ["Nope"]}), json!({"front": "Voorkant"})] {
+        assert_eq!(call(&phone, "PUT", &fields_url, body).0, 400);
+    }
+    assert_eq!(ok(&phone, "GET", &fields_url, Value::Null), default);
+
+    // Term = Voorkant + Pinyin, definition = Betekenis (and Extra, which only some notes have).
+    let chosen = ok(&phone, "PUT", &fields_url, json!({"front": ["Voorkant", "Pinyin", "Zin"], "back": ["Betekenis", "Extra"]}));
+    assert_eq!((chosen["front"].clone(), chosen["back"].clone()), (json!(["Voorkant", "Pinyin", "Zin"]), json!(["Betekenis", "Extra"])));
+    assert_eq!(chosen["fields"], default["fields"]);
+    assert_eq!(ok(&phone, "GET", &fields_url, Value::Null), chosen);
+    let cards = ok(&phone, "GET", &base, Value::Null);
+    let list = cards["cards"].as_array().unwrap();
+    assert_eq!(list.len(), 3, "the note without a term is skipped");
+    assert_eq!((list[0]["front"].clone(), list[0]["back"].clone()), (json!("你好 · nǐ hǎo"), json!("hallo dag")));
+    assert_eq!(list[0]["id"], note, "card ids stay note ids");
+    assert_eq!((list[1]["front"].clone(), list[1]["back"].clone()), (json!("谢谢"), json!("dank je")));
+    assert_eq!(list[1]["image"], "/api/media-file/x.png?t=local");
+    assert_eq!((list[2]["front"].clone(), list[2]["back"].clone()), (json!("我爱你"), json!("ik hou van jou")));
+    assert_eq!(cards["card_count"], 3);
+
+    // Progress is per note, so it survives a change of fields; editing waits for the default.
+    let progress = format!("{base}/favorites/{note}");
+    ok(&phone, "POST", &progress, Value::Null);
+    ok(&phone, "POST", &format!("{base}/review"), json!({"card_id": note, "ease": 1}));
+    assert_eq!(call(&phone, "PATCH", &format!("{base}/cards/{note}"), json!({"front": "x", "back": "y"})).0, 409);
+    ok(&phone, "PUT", &fields_url, json!({"front": ["Voorkant"], "back": ["Betekenis"]}));
+    assert_eq!(ok(&phone, "GET", &format!("{base}/favorites"), Value::Null)["card_ids"], json!([note]));
+    assert_eq!(ok(&phone, "GET", &format!("{base}/stats"), Value::Null)["studied_today"], 1);
+
+    // The choice is the phone's: it survives a restart, and deleting the set's progress.
+    ok(&phone, "PUT", &fields_url, json!({"front": ["Betekenis"], "back": ["Voorkant"]}));
+    drop(phone);
+    let phone = app(&tmp, None);
+    assert_eq!(ok(&phone, "GET", &fields_url, Value::Null)["front"], json!(["Betekenis"]));
+    assert_eq!(ok(&phone, "GET", &base, Value::Null)["cards"][0]["front"], "hallo dag");
+    ok(&phone, "DELETE", &base, Value::Null);
+    assert_eq!(ok(&phone, "GET", &base, Value::Null)["cards"][0]["front"], "hallo dag");
+    assert_eq!(ok(&phone, "GET", &format!("{base}/favorites"), Value::Null)["card_ids"], json!([]));
+    let _ = std::fs::remove_dir_all(&tmp);
+}

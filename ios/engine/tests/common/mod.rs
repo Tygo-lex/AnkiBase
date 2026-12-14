@@ -109,6 +109,34 @@ pub fn add_cards(app: &App, deck: &str, fronts: &[&str]) {
     .unwrap_or_else(|_| panic!("no engine"));
 }
 
+/// A note type called `name` with the given fields and one card template, and one note of it
+/// per entry of `notes` in `deck`.
+pub fn add_notes_of_type(app: &App, deck: &str, name: &str, fields: &[&str], front: &str, back: &str, notes: &[&[&str]]) {
+    app.with_engine(|engine| {
+        let col = engine.col().unwrap();
+        let did = col.get_or_create_normal_deck(deck).unwrap().id;
+        let mut notetype = (*col.get_notetype_by_name("Basic").unwrap().unwrap()).clone();
+        notetype.id = anki::prelude::NotetypeId(0);
+        notetype.name = name.into();
+        notetype.fields.clear();
+        for field in fields {
+            notetype.fields.push(anki::notetype::NoteField::new(*field));
+        }
+        notetype.templates[0].config.q_format = front.into();
+        notetype.templates[0].config.a_format = back.into();
+        col.add_notetype(&mut notetype, false).unwrap();
+        let notetype = col.get_notetype_by_name(name).unwrap().unwrap();
+        for values in notes {
+            let mut note = notetype.new_note();
+            for (index, value) in values.iter().enumerate() {
+                note.set_field(index, *value).unwrap();
+            }
+            col.add_note(&mut note, did).unwrap();
+        }
+    })
+    .unwrap_or_else(|_| panic!("no engine"));
+}
+
 /// A request the stand-in server received.
 #[derive(Clone, Debug)]
 pub struct Seen {

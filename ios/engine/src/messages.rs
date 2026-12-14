@@ -82,6 +82,7 @@ pub enum Key {
     StateTooLarge,
     FewerThanTwoFields,
     EditInMaker,
+    FieldsInvalid,
     RenameInAnki,
     AddNotesInAnki,
     // The app's own plumbing
@@ -203,6 +204,7 @@ fn english(key: Key) -> &'static str {
         StateTooLarge => "State too large",
         FewerThanTwoFields => "Note has fewer than two fields",
         EditInMaker => "Edit this card in the deck maker",
+        FieldsInvalid => "Choose at least one field of this deck for the term and for the definition",
         RenameInAnki => "Rename the Anki deck instead",
         AddNotesInAnki => "Add notes to the Anki deck instead",
         BadConfig => "Bad config: {0}",
@@ -282,6 +284,7 @@ fn dutch(key: Key) -> &'static str {
         StateTooLarge => "Status is te groot",
         FewerThanTwoFields => "Notitie heeft minder dan twee velden",
         EditInMaker => "Bewerk deze kaart in de deckmaker",
+        FieldsInvalid => "Kies voor de term en de definitie minstens één veld van dit deck",
         RenameInAnki => "Hernoem in plaats daarvan het Anki-deck",
         AddNotesInAnki => "Voeg in plaats daarvan notities toe aan het Anki-deck",
         BadConfig => "Ongeldige configuratie: {0}",
