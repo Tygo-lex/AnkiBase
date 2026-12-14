@@ -22,7 +22,9 @@ concurrency:
 
 jobs:
   ipa:
-    runs-on: macos-15
+    # Intel Mac: GitHub has had too few arm64 Macs (jobs queued and then dropped). The app
+    # is built for iPhone (arm64) either way.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
