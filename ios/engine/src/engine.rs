@@ -61,6 +61,29 @@ struct Account {
     last_sync: Option<i64>,
 }
 
+/// Anki's play markers for a side's sounds and TTS (`[anki:play:q:0]`, numbered over both
+/// kinds, as Anki does) and the matching tags, in order. A plain `[sound:file]` keeps its tag in
+/// the HTML (the web UI plays those from the text); a TTS tag is replaced by its marker.
+fn extract_av(html: &str, question: bool, tr: &I18n) -> (String, Vec<Value>) {
+    use anki_proto::card_rendering::av_tag::Value as Tag;
+    let (mut text, tags) = anki::card_rendering::extract_av_tags(html, question, tr);
+    let side = if question { 'q' } else { 'a' };
+    let tags = tags
+        .into_iter()
+        .enumerate()
+        .map(|(index, tag)| match tag.value {
+            Some(Tag::Tts(tts)) => json!({"type": "tts", "text": tts.field_text, "lang": tts.lang,
+                                          "voices": tts.voices, "speed": tts.speed}),
+            Some(Tag::SoundOrVideo(file)) => {
+                text = text.replace(&format!("[anki:play:{side}:{index}]"), &format!("[sound:{file}]"));
+                json!({"type": "sound", "file": file})
+            }
+            None => json!({"type": "sound", "file": ""}),
+        })
+        .collect();
+    (text, tags)
+}
+
 pub struct Engine {
     pub(crate) dir: PathBuf,
     col: Option<Collection>,
@@ -241,16 +264,20 @@ impl Engine {
             .map(|label| label.replace(['\u{2068}', '\u{2069}'], ""))
             .collect();
         let deck_name = col.get_deck(next.card.deck_id())?.map(|d| d.human_name()).unwrap_or_else(|| deck.to_string());
+        let tr = if language == "en" { I18n::template_only() } else { I18n::new(&[messages::supported(&language)]) };
+        let (question, question_av) = extract_av(&rendered.question(), true, &tr);
+        let (answer, answer_av) = extract_av(&rendered.answer(), false, &tr);
         let card = json!({
             "card_id": cid.0,
-            "question": rendered.question(),
-            "answer": rendered.answer(),
+            "question": question,
+            "answer": answer,
             "css": rendered.css,
             "model": notetype.name,
             "deck": deck_name,
             "buttons": [1, 2, 3, 4],
             "next_reviews": next_reviews,
             "fields": fields,
+            "av": {"q": question_av, "a": answer_av},
         });
         if self.shown.map(|(id, _)| id) != Some(cid) {
             self.shown = Some((cid, Instant::now()));
