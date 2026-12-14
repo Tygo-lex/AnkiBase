@@ -4,7 +4,10 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use crate::engine::{Engine, Failure, Outcome};
+use crate::messages;
 use crate::http::{mime_type, Reply, Request};
+use crate::maker::{NewNote, NoteChange, SimpleSave};
+use crate::messages::Key;
 
 #[derive(Deserialize)]
 struct ReviewRequest {
@@ -57,6 +60,7 @@ pub fn handle(engine: &mut Engine, request: &Request) -> Option<Reply> {
     let segments: Vec<&str> = segments.iter().map(String::as_str).collect();
     let data = request.body.as_slice();
     let query = |key: &str| request.query(key).unwrap_or_default();
+    let language = engine.language.clone();
 
     let result: Outcome<Value> = match (request.method.as_str(), segments.as_slice()) {
         ("GET", ["decks"]) => engine.decks(),
@@ -70,7 +74,7 @@ pub fn handle(engine: &mut Engine, request: &Request) -> Option<Reply> {
         ("POST", ["review", "current"]) => body::<ReviewRequest>(data).and_then(|r| engine.current(&r.deck)),
         ("POST", ["review", "answer"]) => body::<ReviewRequest>(data).and_then(|r| match (r.card_id, r.ease) {
             (Some(card_id), Some(ease)) => engine.answer(&r.deck, card_id, ease),
-            _ => Err(Failure::new(400, "card_id and ease (1-4) required")),
+            _ => Err(Failure::new(400, engine.msg(Key::CardIdEaseRequired, &[]))),
         }),
         ("POST", ["review", "undo"]) => body::<ReviewRequest>(data).and_then(|r| engine.undo(&r.deck)),
         ("GET", ["media-file", name]) => {
@@ -86,28 +90,38 @@ pub fn handle(engine: &mut Engine, request: &Request) -> Option<Reply> {
         ("GET", ["cards", id]) if id.parse::<i64>().is_ok() => engine.card_info(id.parse().unwrap()),
         ("PUT", ["notes", id, "fields"]) => match id.parse::<i64>() {
             Ok(id) => body::<Fields>(data).and_then(|r| engine.update_note_fields(id, &r.fields)),
-            Err(_) => Err(Failure::new(400, "Invalid note id")),
+            Err(_) => Err(Failure::new(400, engine.msg(Key::InvalidNoteId, &[]))),
+        },
+        ("GET", ["maker", "models"]) => engine.maker_models(),
+        ("GET", ["maker", "decks", deck]) => engine.maker_deck(deck),
+        ("POST", ["maker", "decks", deck, "simple"]) => {
+            body::<SimpleSave>(data).and_then(|r| engine.maker_save_simple(deck, &r))
+        }
+        ("POST", ["maker", "notes"]) => body::<NewNote>(data).and_then(|r| engine.maker_add_note(&r)),
+        ("PUT", ["maker", "notes", id]) => match id.parse::<i64>() {
+            Ok(id) => body::<NoteChange>(data).and_then(|r| engine.maker_update_note(id, &r)),
+            Err(_) => Err(Failure::new(400, engine.msg(Key::InvalidNoteId, &[]))),
         },
         ("POST", ["notes", "basic"]) => {
             body::<FrontBack>(data).and_then(|r| engine.add_basic_note(&query("deck"), &r.front, &r.back))
         }
         ("POST", ["import"]) => match multipart_file(request) {
             Some((name, bytes)) => engine.import_package(&name, &bytes),
-            None => Err(Failure::new(400, "Send the .apkg file as multipart form data (field \"file\")")),
+            None => Err(Failure::new(400, engine.msg(Key::SendApkgAsForm, &[]))),
         },
         ("POST", ["sync"]) => engine
             .sync()
-            .map(|outcome| json!({"success": true, "message": "Sync completed", "outcome": outcome})),
+            .map(|outcome| json!({"success": true, "message": messages::text(&language, Key::SyncCompleted, &[]), "outcome": outcome})),
         ("POST", ["sync", "full-download"]) => engine.full_sync(false).map(|_| {
-            json!({"success": true, "message": "Full download completed - local data overwritten with AnkiWeb"})
+            json!({"success": true, "message": messages::text(&language, Key::FullDownloadCompleted, &[])})
         }),
         ("POST", ["sync", "full-upload"]) => engine.full_sync(true).map(|_| {
-            json!({"success": true, "message": "Full upload completed - AnkiWeb overwritten with local data"})
+            json!({"success": true, "message": messages::text(&language, Key::FullUploadCompleted, &[])})
         }),
         ("GET", ["sync", "media"]) => Ok(engine.media_status()),
         ("POST", ["ankiweb", "login"]) => body::<LoginRequest>(data)
             .and_then(|r| engine.login(r.email.trim(), &r.password, r.endpoint.filter(|e| !e.trim().is_empty())))
-            .map(|_| json!({"success": true, "message": "Logged in"})),
+            .map(|_| json!({"success": true, "message": messages::text(&language, Key::LoggedIn, &[])})),
         ("GET", ["ankiweb", "status"]) => Ok(engine.status()),
         ("DELETE", ["ankiweb", "credentials"]) => engine.logout().map(|_| json!({"success": true})),
         _ => return None,

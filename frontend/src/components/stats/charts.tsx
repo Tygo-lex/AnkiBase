@@ -9,6 +9,7 @@ import { ChartCard, Legend, Stat, S, TipBox, DataTable } from './ui';
 import { Segmented, PrevNext } from '../quizlet/ui';
 import { createPortal } from 'react-dom';
 import { Trans, useTranslation } from 'react-i18next';
+import { cssColor } from '../../themeVars';
 
 const cursor = { fill: 'rgba(255,255,255,0.05)' };
 const H = 220;
@@ -108,8 +109,8 @@ export function ReviewsChart({ anki, quizlet, period, today }: { anki: AnkiStats
             return <TipBox title={String(row.long)} rows={rows.length ? rows : [{ label: tr('stats.noReviews'), value: '0' }]} footer={rows.length > 1 ? <>{tr('stats.total')} <b className="text-white">{fmt(sum)}</b></> : undefined} />;
           }} />
           {series.map(s => (
-            <Bar key={s.key} dataKey={s.key} stackId="r" fill={s.color} maxBarSize={24}
-              stroke="var(--bg-secondary)" strokeWidth={data.length > 60 ? 0 : 1} radius={[2, 2, 0, 0]} isAnimationActive={false} />
+            <Bar key={s.key} dataKey={s.key} stackId="r" fill={cssColor(s.color)} maxBarSize={24}
+              stroke={cssColor('var(--bg-secondary)')} strokeWidth={data.length > 60 ? 0 : 1} radius={[2, 2, 0, 0]} isAnimationActive={false} />
           ))}
         </BarChart>
       </ResponsiveContainer>
@@ -154,7 +155,7 @@ export function FutureDue({ anki, period, today }: { anki: AnkiStats; period: St
           <YAxis {...yAxisProps} />
           <Tooltip cursor={cursor} content={({ active, payload }) => active && payload?.length
             ? <TipBox title={String(payload[0].payload.long)} rows={[{ label: tr('stats.dueLower'), value: fmtInt(Number(payload[0].payload.due)) }]} /> : null} />
-          <Bar dataKey="due" fill="var(--accent)" radius={BAR_RADIUS} maxBarSize={24} isAnimationActive={false} />
+          <Bar dataKey="due" fill={cssColor('var(--accent)')} radius={BAR_RADIUS} maxBarSize={24} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
     </ChartCard>
@@ -339,7 +340,7 @@ function Histogram({ data, color = 'var(--accent)', unit, height = H }: { data: 
         <YAxis {...yAxisProps} />
         <Tooltip cursor={cursor} content={({ active, payload }) => active && payload?.length
           ? <TipBox title={String(payload[0].payload.long)} rows={[{ label: unit, value: fmtInt(Number(payload[0].payload.n)) }]} /> : null} />
-        <Bar dataKey="n" fill={color} radius={BAR_RADIUS} maxBarSize={24} isAnimationActive={false} />
+        <Bar dataKey="n" fill={cssColor(color)} radius={BAR_RADIUS} maxBarSize={24} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -434,7 +435,7 @@ export function Hourly({ anki, quizlet }: { anki: AnkiStats | null; quizlet: Qui
             const d = payload[0].payload as typeof data[number];
             return <TipBox title={d.label} rows={[{ label: tr('stats.reviewsLower'), value: fmtInt(d.total) }, { label: tr('stats.correctLower'), value: pct(d.correct, d.total) }]} />;
           }} />
-          <Bar dataKey="total" fill="var(--accent)" radius={BAR_RADIUS} maxBarSize={24} isAnimationActive={false} />
+          <Bar dataKey="total" fill={cssColor('var(--accent)')} radius={BAR_RADIUS} maxBarSize={24} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
       <div>
@@ -449,7 +450,7 @@ export function Hourly({ anki, quizlet }: { anki: AnkiStats | null; quizlet: Qui
               const d = payload[0].payload as typeof data[number];
               return <TipBox title={d.label} rows={[{ label: tr('stats.correctLower'), value: d.rate == null ? tr('stats.tooFew') : `${Math.round(d.rate)}%` }]} />;
             }} />
-            <Line dataKey="rate" stroke="var(--accent)" strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />
+            <Line dataKey="rate" stroke={cssColor('var(--accent)')} strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />
           </LineChart>
         </ResponsiveContainer>
       </div>

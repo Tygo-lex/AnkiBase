@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeftRight, ImagePlus, Plus, Trash2, X } from 'lucide-react';
 import type { MakerNote } from '../../api';
-import { newRow, parsePaste, type Row } from './rows';
+import { newRow, parsePaste, plainTyping, type Row } from './rows';
 
 function readImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -72,7 +72,7 @@ export function SimpleEditor({ rows, setRows, readOnly, onDelete, onOpenAdvanced
         <div className="card space-y-2">
           <p className="text-xs text-(--text-secondary)">{t('maker.importHint')}</p>
           <textarea value={paste} onChange={e => setPaste(e.target.value)} rows={6} autoFocus
-            className="input w-full font-mono text-sm" placeholder={'hond\tdog\nkat\tcat'} />
+            className="input w-full font-mono text-sm" {...plainTyping} placeholder={'hond\tdog\nkat\tcat'} />
           <div className="flex justify-end gap-2">
             <button className="btn btn-secondary inline-flex items-center justify-center gap-2 whitespace-nowrap" onClick={() => setPasting(false)}>{t('common.cancel')}</button>
             <button className="btn btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap" onClick={importPaste} disabled={!parsePaste(paste).length}>
@@ -91,16 +91,23 @@ export function SimpleEditor({ rows, setRows, readOnly, onDelete, onOpenAdvanced
             </button>
           </div>
           <div className="flex flex-col sm:flex-row gap-3 sm:items-start">
-            <ImageSlot value={r.term_image} onChange={v => update(r.key, { term_image: v })} />
-            <label className="flex-1 space-y-1">
-              <input className="input w-full" value={r.term} onChange={e => update(r.key, { term: e.target.value })} />
-              <span className="text-[11px] uppercase tracking-wide text-(--text-secondary)">{t('maker.term')}</span>
-            </label>
-            <label className="flex-1 space-y-1">
-              <input className="input w-full" value={r.definition} onChange={e => update(r.key, { definition: e.target.value })} />
-              <span className="text-[11px] uppercase tracking-wide text-(--text-secondary)">{t('maker.definition')}</span>
-            </label>
-            <ImageSlot value={r.definition_image} onChange={v => update(r.key, { definition_image: v })} />
+            {/* On a phone: the term with its picture, then the definition with its picture */}
+            <div className="flex flex-1 gap-3 items-start min-w-0">
+              <ImageSlot value={r.term_image} onChange={v => update(r.key, { term_image: v })} />
+              <label className="flex-1 min-w-0 space-y-1">
+                <input className="input w-full" value={r.term} enterKeyHint="next" {...plainTyping}
+                  onChange={e => update(r.key, { term: e.target.value })} />
+                <span className="text-[11px] uppercase tracking-wide text-(--text-secondary)">{t('maker.term')}</span>
+              </label>
+            </div>
+            <div className="flex flex-1 gap-3 items-start min-w-0">
+              <label className="flex-1 min-w-0 space-y-1">
+                <input className="input w-full" value={r.definition} enterKeyHint="next" {...plainTyping}
+                  onChange={e => update(r.key, { definition: e.target.value })} />
+                <span className="text-[11px] uppercase tracking-wide text-(--text-secondary)">{t('maker.definition')}</span>
+              </label>
+              <ImageSlot value={r.definition_image} onChange={v => update(r.key, { definition_image: v })} />
+            </div>
           </div>
         </div>
       ))}

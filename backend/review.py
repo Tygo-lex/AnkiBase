@@ -15,6 +15,8 @@ import hmac
 import time
 from typing import Optional
 
+import anki_av
+
 _css_cache: dict[tuple[str, str], str] = {}
 
 
@@ -40,10 +42,11 @@ async def counts(client, deck: str) -> dict:
 
 
 async def _payload(client, cur: dict, deck: str) -> dict:
-    return {
+    question, answer, av = await anki_av.av_for_card(client, cur)
+    payload = {
         "card_id": cur.get("cardId"),
-        "question": cur.get("question", ""),
-        "answer": cur.get("answer", ""),
+        "question": question,
+        "answer": answer,
         "css": cur.get("css") or await model_css(client, cur.get("modelName", "")),
         "model": cur.get("modelName"),
         "deck": cur.get("deckName") or deck,
@@ -52,6 +55,9 @@ async def _payload(client, cur: dict, deck: str) -> dict:
         "next_reviews": [str(x).replace("\u2068", "").replace("\u2069", "") for x in (cur.get("nextReviews") or [])],
         "fields": _ordered_fields(cur.get("fields")),
     }
+    if av is not None:
+        payload["av"] = av
+    return payload
 
 
 def _ordered_fields(fields: Optional[dict]) -> list[dict]:
@@ -119,12 +125,16 @@ async def legacy_next(client, deck: str) -> dict:
         infos = await client.request("cardsInfo", cards=ids[:50])
         infos.sort(key=lambda c: (c.get(key, 0), c.get("cardId", 0)))
         c = infos[0]
-        return {"card": {
-            "card_id": c["cardId"], "question": c.get("question", ""), "answer": c.get("answer", ""),
+        question, answer, av = await anki_av.av_for_card(client, c)
+        card = {
+            "card_id": c["cardId"], "question": question, "answer": answer,
             "css": c.get("css", ""), "model": c.get("modelName"), "deck": c.get("deckName"),
             "buttons": [1, 2, 3, 4], "next_reviews": [],
             "fields": _ordered_fields(c.get("fields")),
-        }, "counts": await counts(client, deck), "mode": "legacy"}
+        }
+        if av is not None:
+            card["av"] = av
+        return {"card": card, "counts": await counts(client, deck), "mode": "legacy"}
     return {"card": None, "counts": await counts(client, deck), "mode": "legacy"}
 
 

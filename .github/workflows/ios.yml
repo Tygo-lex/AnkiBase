@@ -1,0 +1,109 @@
+name: iPhone app
+
+# An unsigned AnkiBase .ipa, built on a Mac runner with Xcode (ios/scripts/xcode.sh and
+# ios/project.yml). SideStore or AltStore signs it with your Apple ID when you install it.
+# Runs by hand (Actions → iPhone app → Run workflow) and on pushes that change the app.
+# The .ipa is an artifact of the run.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios/**"
+      - "frontend/**"
+      - "!ios/**/*.md"
+      - ".github/workflows/ios.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    # On an arm64 and an Intel Mac at once: GitHub has had too few arm64 Macs (jobs queued
+    # and then dropped). Both build the same .ipa for iPhone; use whichever finishes first.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Newest Xcode on the runner
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Tools (XcodeGen, protoc, rsvg-convert)
+        run: |
+          brew install xcodegen protobuf librsvg
+          # The scheme's pre-action runs scripts/xcode.sh with an empty environment; its PATH
+          # has /usr/local/bin, so node, npm and cargo go there (the engine is built in the
+          # next steps already; there it only checks that cargo exists).
+          for tool in node npm cargo rustc rustup; do sudo ln -sf "$(command -v $tool)" /usr/local/bin/$tool; done
+
+      - name: Rust (version and iPhone target from ios/engine/rust-toolchain.toml)
+        working-directory: ios/engine
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ios/engine/target
+          key: ios-${{ matrix.runner }}-${{ hashFiles('ios/engine/Cargo.lock', 'ios/engine/rust-toolchain.toml') }}
+          restore-keys: ios-${{ matrix.runner }}-
+
+      - name: Engine, web UI, Anki's pages and icons
+        working-directory: ios
+        run: scripts/xcode.sh prepare
+
+      - name: Xcode project
+        working-directory: ios
+        run: xcodegen generate --spec project.yml
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild -project AnkiBase.xcodeproj -scheme AnkiBase -configuration Release \
+            -sdk iphoneos -destination generic/platform=iOS -derivedDataPath .build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > .build/xcodebuild.log 2>&1 && status=0 || status=$?
+          grep -E "error:|\*\* BUILD" .build/xcodebuild.log || true
+          if [ "$status" -ne 0 ]; then
+            tail -80 .build/xcodebuild.log
+            echo "== prepare.log (the scheme's pre-action)"; tail -40 .build/xcode/prepare.log 2>/dev/null || true
+            exit 1
+          fi
+
+      - name: Package .ipa
+        id: ipa
+        working-directory: ios
+        run: |
+          version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
+          build=$(plutil -extract CFBundleVersion raw Info.plist)
+          name="AnkiBase-$version-$build-${GITHUB_SHA::7}.ipa"
+          rm -rf .build/ipa && mkdir -p .build/ipa/Payload dist
+          cp -R .build/dd/Build/Products/Release-iphoneos/AnkiBase.app .build/ipa/Payload/
+          (cd .build/ipa && zip -qry "../../dist/$name" Payload)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.ipa.outputs.name }}-${{ matrix.runner }}
+          path: ios/dist/${{ steps.ipa.outputs.name }}
+          retention-days: 30
+          if-no-files-found: error

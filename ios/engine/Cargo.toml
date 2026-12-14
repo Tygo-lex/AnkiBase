@@ -17,7 +17,7 @@ anki = { git = "https://github.com/ankitects/anki.git", tag = "26.09.3", feature
 anki_proto = { git = "https://github.com/ankitects/anki.git", tag = "26.09.3" }
 reqwest = { version = "0.12.20", default-features = false }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1.45", features = ["rt-multi-thread"] }
 percent-encoding = "2"
 base64 = "0.22"
@@ -25,6 +25,7 @@ chrono = { version = "0.4.41", default-features = false, features = ["std", "clo
 httpdate = "1"
 prost = "0.13"
 regex = "1"
+sha1 = "0.10"
 sha2 = "0.10"
 unicode-normalization = "0.1"
 

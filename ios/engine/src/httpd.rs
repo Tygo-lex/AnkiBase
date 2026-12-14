@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use crate::app::App;
 use crate::http::{Reply, Request, Sink};
+use crate::messages::{self, Key};
 
 const COOKIE: &str = "ankibase_app";
 /// Bigger requests (a huge .apkg) are refused rather than read into memory.
@@ -88,7 +89,7 @@ fn handle(stream: TcpStream, app: &App, token: Option<&str>) -> std::io::Result<
         .unwrap_or(0);
     let mut sink = Socket(stream);
     if length > MAX_BODY {
-        Reply::error(413, "That's too big").send(&mut sink);
+        Reply::error(413, messages::text(&app.language(), Key::TooBig, &[])).send(&mut sink);
         return Ok(());
     }
     let mut body = vec![0; length];
@@ -98,7 +99,7 @@ fn handle(stream: TcpStream, app: &App, token: Option<&str>) -> std::io::Result<
     if let Some(token) = token {
         if request.path() == "/__start" {
             if request.query("token").as_deref() != Some(token) {
-                Reply::error(403, "Forbidden").send(&mut sink);
+                Reply::error(403, messages::text(&app.language(), Key::Forbidden, &[])).send(&mut sink);
                 return Ok(());
             }
             let to = request.query("to").filter(|t| t.starts_with('/') && !t.starts_with("//")).unwrap_or("/".into());
@@ -110,7 +111,7 @@ fn handle(stream: TcpStream, app: &App, token: Option<&str>) -> std::io::Result<
             return Ok(());
         }
         if !allowed(&request, token) {
-            Reply::error(401, "Not this app").send(&mut sink);
+            Reply::error(401, messages::text(&app.language(), Key::NotThisApp, &[])).send(&mut sink);
             return Ok(());
         }
     }

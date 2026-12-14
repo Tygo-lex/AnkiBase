@@ -1,5 +1,6 @@
 import i18n from 'i18next';
 import type { StatsPeriod } from '../../api';
+import { cssColor } from '../../themeVars';
 
 /**
  * Fixed colors per category (dark steps of the dataviz reference palette).
@@ -113,10 +114,11 @@ export function fmtIvl(days: number): string {
 // --- recharts styling -------------------------------------------------------
 
 export const axisProps = {
-  tick: { fill: 'var(--text-secondary)', fontSize: 11 },
+  // A getter, so the colour is read when a chart renders (in the current theme).
+  get tick() { return { fill: cssColor('var(--text-secondary)'), fontSize: 11 }; },
   tickLine: false,
   axisLine: { stroke: 'rgba(255,255,255,0.12)' },
-} as const;
+};
 
 export const yAxisProps = {
   ...axisProps,

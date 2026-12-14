@@ -7,15 +7,28 @@ AnkiWeb or your own sync server — and for what only an AnkiBase server can do.
 | Part | Where it runs |
 | --- | --- |
 | Decks, studying (Anki's scheduler), undo, media, search, editing and adding notes, `.apkg` import, deck rename/delete, stats, Anki's Statistics / Deck Options / Card Info pages | On the phone |
+| The deck maker (`/api/maker/…`), and the Quizlet modes on Anki decks (`/api/anki-study`, "anchors": id = minus the Anki deck id; their progress, stars and saved games are kept on the phone) | On the phone |
 | Sync, including media | Phone ↔ AnkiWeb, or your own sync server (Settings → Sync) |
 | The web UI and Anki's pages | Bundled in the app, served at `ankibase://app/` |
-| Stories, AI, Quizlet sets, dictionary, shared-deck links | Your AnkiBase server (optional; Settings → Server) |
+| Stories, AI (links and chat), StudyGo and Quizlet search/import/migration, Quizlet sets (positive ids), dictionary, shared-deck links | Your AnkiBase server (optional; Settings → Server) |
 
 Without a server the app works on its own ("Use on this iPhone only"): the profile and
 study sessions are kept on the phone. With one, the server's answers are kept for offline
 use, and study progress saved offline (sessions, Quizlet answers and favourites, card edits)
 is queued and sent once the server is reachable again. The header shows *Offline* and how
 many changes are waiting.
+
+Messages the engine words itself live in `engine/src/messages.rs`, per key and language
+(English and Dutch; another language falls back to English). The language is the
+profile's: the phone's own, or the server account's when one is connected. Anki's own
+texts follow it as far as Anki ships that language.
+
+On the iPhone the web UI also adapts to the screen: the AI chat only shows with a server
+you're signed in to (otherwise it points to Settings → Server) and fits between the header
+and the tab bar, and the return key adds a line instead of sending. The deck maker puts each
+term and definition next to its picture, keeps its buttons above the tab bar, and leaves
+out the keyboard's capitals and autocorrect while you type words. Sessions of the Quizlet
+modes on an Anki deck show under *Continue where you left off*.
 
 ## How it fits together
 
@@ -45,6 +58,15 @@ The script cross-compiles the engine for `aarch64-apple-ios` with the SDK's head
 builds `../frontend`, takes Anki's pages from the matching `aqt` wheel
 (`scripts/anki-pages.py`), draws the theme icons (`scripts/icons.py`) and packages it all. Bump `CFBundleVersion` in
 `Info.plist` for every build you hand out.
+
+## Build with GitHub Actions
+
+`.github/workflows/ios.yml` builds the same unsigned `.ipa` on a Mac runner with Xcode
+(`scripts/xcode.sh prepare`, XcodeGen, then `xcodebuild` without signing). It runs on
+pushes that change `ios/` and by hand (Actions → iPhone app → Run workflow, once the
+workflow is on the default branch). The `.ipa` is the run's artifact, kept 30 days;
+SideStore or AltStore signs it when you install it. It builds on an arm64 and an Intel Mac
+at once (GitHub sometimes has too few arm64 Macs); both make the same `.ipa`.
 
 ## Build in Xcode (on a Mac)
 

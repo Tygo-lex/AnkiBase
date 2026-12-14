@@ -1499,6 +1499,22 @@ def set_setting(key: str, value: str) -> None:
         cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
         conn.commit()
 
+def _anki_fields_key(anki_deck_id: int) -> str:
+    active = get_active_account()
+    return f"anki_study_fields:{active['id'] if active else None}:{anki_deck_id}"
+
+def get_anki_study_fields(anki_deck_id: int) -> Optional[dict]:
+    """The saved term / definition fields of an Anki deck for the active account."""
+    raw = get_setting(_anki_fields_key(anki_deck_id))
+    try:
+        saved = json.loads(raw) if raw else None
+    except ValueError:
+        return None
+    return saved if isinstance(saved, dict) else None
+
+def set_anki_study_fields(anki_deck_id: int, front: list[str], back: list[str]) -> None:
+    set_setting(_anki_fields_key(anki_deck_id), json.dumps({"front": front, "back": back}))
+
 def get_user_accent(user_id: int) -> Optional[dict]:
     with get_db() as conn:
         cursor = conn.cursor()

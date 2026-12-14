@@ -438,6 +438,10 @@
     "quizletOnAnki": {
       "title": "Quizlet-modi op Anki-decks",
       "description": "Toont Flashcards, Learn, Test, Blocks, Blast en Match boven elke Anki-deck in dit profiel. Oefenen daar wijzigt het schema van Anki niet."
+    },
+    "cardScale": {
+      "title": "Tekstgrootte kaarten",
+      "description": "Hoe groot kaarten op dit apparaat worden getoond."
     }
   },
   "maker": {
@@ -1426,7 +1430,11 @@
     "attach": "Bestanden toevoegen",
     "placeholder": "Bijv. \"Maak kaarten van de Franse woorden op deze pagina's\"",
     "defaultPrompt": "Maak term/definitie-kaarten van deze bestanden.",
-    "dropHere": "Zet bestanden hier neer"
+    "dropHere": "Zet bestanden hier neer",
+    "needsServer": "De AI-chat draait op je AnkiBase-server. Koppel er een en log in om hem te gebruiken.",
+    "connectServer": "Serverinstellingen",
+    "removeFile": "Bestand verwijderen",
+    "send": "Versturen"
   },
   "aiLinks": {
     "title": "AI-accounts",
@@ -1438,5 +1446,13 @@
     "linkCodex": "ChatGPT koppelen",
     "codexStep": "Open deze pagina, log in met ChatGPT en vul de code in:",
     "waiting": "Wachten op bevestiging…"
+  },
+  "fieldPicker": {
+    "title": "Term en definitie",
+    "button": "Velden",
+    "description": "Kies welke velden van de notitie de modi als term en als definitie tonen. Kies er meerdere om ze samen te tonen.",
+    "term": "Term",
+    "definition": "Definitie",
+    "save": "Opslaan"
   }
 }

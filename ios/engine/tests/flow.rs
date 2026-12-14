@@ -275,3 +275,28 @@ fn decks_behind_for_the_badge_and_reminders() {
     assert!(starts[0] <= now && now < starts[1]);
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn tts_and_sounds_come_as_av_tags() {
+    let tmp = temp_dir("tts");
+    let phone = app(&tmp, None);
+    add_notes_of_type(&phone, "Chinees", "Chinees", &["Voorkant", "Betekenis"],
+        "{{tts zh_CN voices=Apple_Tingting speed=0.8:Voorkant}} {{Voorkant}}",
+        "{{FrontSide}}<hr id=answer>{{Betekenis}}[sound:hallo.mp3]{{tts nl_NL:Betekenis}}",
+        &[&["<b>你好</b>", "hallo"]]);
+    let review = ok(&phone, "POST", "/api/review/current", json!({"deck": "Chinees"}));
+    let card = &review["card"];
+    let (question, answer) = (card["question"].as_str().unwrap(), card["answer"].as_str().unwrap());
+    assert!(!question.contains("[anki:tts") && !answer.contains("[anki:tts") && !answer.contains("[/anki:tts"), "{question} {answer}");
+    assert!(question.contains("[anki:play:q:0]") && !question.contains("[anki:play:a"), "{question}");
+    assert_eq!(card["av"]["q"], json!([{"type": "tts", "text": "你好", "lang": "zh_CN", "voices": ["Apple_Tingting"], "speed": 0.8f32}]));
+    // The answer repeats the question's side as Anki does (its own numbering), then the answer's tags in order.
+    assert!(answer.contains("[anki:play:a:0]") && answer.contains("[sound:hallo.mp3]") && answer.contains("[anki:play:a:2]"), "{answer}");
+    assert_eq!(card["av"]["a"][0]["type"], "tts");
+    assert_eq!(card["av"]["a"][1], json!({"type": "sound", "file": "hallo.mp3"}));
+    assert_eq!(card["av"]["a"][2], json!({"type": "tts", "text": "hallo", "lang": "nl_NL", "voices": [], "speed": 1.0}));
+    assert_eq!(card["av"]["a"].as_array().unwrap().len(), 3);
+    // Existing fields stay.
+    assert!(card["fields"].is_array() && card["css"].is_string());
+    let _ = std::fs::remove_dir_all(&tmp);
+}

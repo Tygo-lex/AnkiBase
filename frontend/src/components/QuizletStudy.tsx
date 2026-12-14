@@ -9,6 +9,7 @@ import {
   Undo2, Settings, X, Check,
   Play, Shuffle, Maximize2,
   TrendingUp, Lightbulb, BookOpen, Pencil,
+  Columns2,
 } from 'lucide-react';
 import { Flashcard, useFlashcard } from 'react-quizlet-flashcard';
 import 'react-quizlet-flashcard/dist/index.css';
@@ -17,6 +18,7 @@ import { useSessionSaver } from '../hooks/useSessionSaver';
 import { shuffle } from './quizlet/shared';
 import { Toggle } from './quizlet/ui';
 import { MODES, ModeGrid, type StudyMode } from './quizlet/ModeGrid';
+import { FieldPicker } from './quizlet/FieldPicker';
 import { levels as learnLevelsOf, type Level, type LearnState } from './quizlet/learnEngine';
 import { LearnMode } from './quizlet/LearnMode';
 import { TestMode } from './quizlet/TestMode';
@@ -58,11 +60,11 @@ function DonutChart({ percent }: { percent: number }) {
   const color = percent >= 80 ? '#4ade80' : percent >= 50 ? '#facc15' : '#f87171';
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--bg-tertiary)" strokeWidth={stroke} />
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke}
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" style={{ stroke: 'var(--bg-tertiary)' }} strokeWidth={stroke} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke}
         strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={offset}
         transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        style={{ transition: 'stroke-dashoffset 0.5s ease' }} />
+        style={{ stroke: color, transition: 'stroke-dashoffset 0.5s ease' }} />
       <text x={size / 2} y={size / 2} textAnchor="middle" dominantBaseline="middle"
         fill="white" fontSize="16" fontWeight="bold">{percent}%</text>
     </svg>
@@ -235,10 +237,16 @@ export function QuizletStudy() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const ankiDeck = searchParams.get('anki');
+  // On an Anki deck there's no Flashcards mode: Anki's own reviewer is that, with real scheduling.
+  const excluded: StudyMode[] = ankiDeck ? ['flashcards'] : [];
   const [mode, setMode] = useState<StudyMode>(() => {
     const m = searchParams.get('mode');
-    return MODES.some(x => x.id === m) || m === 'write' ? (m as StudyMode) : 'flashcards';
+    const valid = MODES.some(x => x.id === m) || m === 'write';
+    if (ankiDeck) return valid && m !== 'flashcards' ? (m as StudyMode) : 'learn';
+    return valid ? (m as StudyMode) : 'flashcards';
   });
+  const [pickingFields, setPickingFields] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [learnLevels, setLearnLevels] = useState<Map<number, Level>>(new Map());
 
   const fcSessionExists = useRef(false);
@@ -281,7 +289,7 @@ export function QuizletStudy() {
     studySessions.get<LearnState>('quizlet-learn', deckId)
       .then(r => { if (r.session?.state?.order) setLearnLevels(learnLevelsOf(r.session.state)); })
       .catch(() => {});
-  }, [deckId]);
+  }, [deckId, reloadKey]);
 
   // Save the flashcards session so it can be resumed from the Study hub.
   const fcSession = useSessionSaver('quizlet-flashcards', deckId);
@@ -736,7 +744,15 @@ export function QuizletStudy() {
       </button>
 
       <div>
-        <h1 className="text-2xl font-bold">{title}</h1>
+        <div className="flex items-start gap-3">
+          <h1 className="text-xl sm:text-2xl font-bold flex-1 min-w-0 break-words">{title}</h1>
+          {ankiDeck && (
+            <button onClick={() => setPickingFields(true)} className="btn btn-secondary shrink-0 inline-flex items-center gap-2 h-10"
+              title={t('fieldPicker.title')}>
+              <Columns2 className="w-4 h-4" /> {t('fieldPicker.button')}
+            </button>
+          )}
+        </div>
         <div className="flex items-center gap-5 mt-1 text-sm text-(--text-secondary)">
           <span className="flex items-center gap-1.5"><TrendingUp className="w-3.5 h-3.5 text-(--accent)" />{t('quizlet.studiedToday', { count: studiedToday })}</span>
           <span className="flex items-center gap-1.5"><Star className="w-3.5 h-3.5 fill-(--accent) text-(--accent)" />{t('quizlet.favorited', { count: favorites.size })}</span>
@@ -745,7 +761,7 @@ export function QuizletStudy() {
 
       {/* Desktop mode grid */}
       <div className="hidden sm:block">
-        <ModeGrid activeMode={mode} onModeClick={openMode} />
+        <ModeGrid activeMode={mode} onModeClick={openMode} exclude={excluded} />
       </div>
 
       {/* ── FLASHCARD mode ── */}
@@ -882,8 +898,12 @@ export function QuizletStudy() {
 
       {/* Mobile mode grid */}
       <div className="block sm:hidden">
-        <ModeGrid mobile activeMode={mode} onModeClick={openMode} />
+        <ModeGrid mobile activeMode={mode} onModeClick={openMode} exclude={excluded} />
       </div>
+
+      {pickingFields && ankiDeck && (
+        <FieldPicker ankiDeckId={Number(ankiDeck)} onClose={() => setPickingFields(false)} onSaved={() => setReloadKey(k => k + 1)} />
+      )}
 
       {/* Card list */}
       {(mode === 'flashcards' || mode === 'learn' || mode === 'write') && (() => {

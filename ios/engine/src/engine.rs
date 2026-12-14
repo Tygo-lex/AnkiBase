@@ -15,6 +15,8 @@ use anki_proto::decks::DeckTreeNode;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::messages::{self, Key};
+
 /// An error with the HTTP status AnkiBase's server would answer with.
 #[derive(Debug)]
 pub struct Failure {
@@ -36,10 +38,13 @@ impl From<AnkiError> for Failure {
             AnkiError::InvalidInput { .. } => 400,
             _ => 500,
         };
+        let language = messages::current();
         let detail = if status == 401 {
-            "AnkiWeb didn't accept the saved login. Log in to AnkiWeb again.".to_string()
-        } else {
+            messages::text(&language, Key::AuthFailed, &[])
+        } else if language == "en" {
             err.message(&I18n::template_only())
+        } else {
+            err.message(&I18n::new(&[messages::supported(&language)]))
         };
         Failure { status, detail }
     }
@@ -56,6 +61,29 @@ struct Account {
     last_sync: Option<i64>,
 }
 
+/// Anki's play markers for a side's sounds and TTS (`[anki:play:q:0]`, numbered over both
+/// kinds, as Anki does) and the matching tags, in order. A plain `[sound:file]` keeps its tag in
+/// the HTML (the web UI plays those from the text); a TTS tag is replaced by its marker.
+fn extract_av(html: &str, question: bool, tr: &I18n) -> (String, Vec<Value>) {
+    use anki_proto::card_rendering::av_tag::Value as Tag;
+    let (mut text, tags) = anki::card_rendering::extract_av_tags(html, question, tr);
+    let side = if question { 'q' } else { 'a' };
+    let tags = tags
+        .into_iter()
+        .enumerate()
+        .map(|(index, tag)| match tag.value {
+            Some(Tag::Tts(tts)) => json!({"type": "tts", "text": tts.field_text, "lang": tts.lang,
+                                          "voices": tts.voices, "speed": tts.speed}),
+            Some(Tag::SoundOrVideo(file)) => {
+                text = text.replace(&format!("[anki:play:{side}:{index}]"), &format!("[sound:{file}]"));
+                json!({"type": "sound", "file": file})
+            }
+            None => json!({"type": "sound", "file": ""}),
+        })
+        .collect();
+    (text, tags)
+}
+
 pub struct Engine {
     pub(crate) dir: PathBuf,
     col: Option<Collection>,
@@ -70,12 +98,15 @@ pub struct Engine {
     pub(crate) page_settings: std::collections::HashMap<String, Vec<u8>>,
     /// What card media URLs carry (`?t=`): the Android app's access token, else unused.
     pub media_token: String,
+    /// The profile's language: Anki's own texts and this engine's messages use it.
+    pub(crate) language: String,
 }
 
 impl Engine {
-    /// Open (or create) the collection in `dir`.
-    pub fn open(dir: impl Into<PathBuf>) -> Outcome<Engine> {
+    /// Open (or create) the collection in `dir`, with Anki's texts in `language`.
+    pub fn open(dir: impl Into<PathBuf>, language: &str) -> Outcome<Engine> {
         let dir = dir.into();
+        let language = messages::supported(language);
         fs::create_dir_all(&dir).map_err(|e| Failure::new(500, e.to_string()))?;
         let account = fs::read(dir.join("account.json"))
             .ok()
@@ -87,7 +118,7 @@ impl Engine {
             .build()
             .map_err(|e| Failure::new(500, e.to_string()))?;
         Ok(Engine {
-            col: Some(open_collection(&dir)?),
+            col: Some(open_collection(&dir, language)?),
             dir,
             rt,
             web: reqwest::Client::new(),
@@ -97,14 +128,34 @@ impl Engine {
             media_error: None,
             page_settings: Default::default(),
             media_token: "local".into(),
+            language: language.into(),
         })
     }
 
     pub fn col(&mut self) -> Outcome<&mut Collection> {
         if self.col.is_none() {
-            self.col = Some(open_collection(&self.dir)?);
+            self.col = Some(open_collection(&self.dir, &self.language)?);
         }
         Ok(self.col.as_mut().unwrap())
+    }
+
+    /// Show Anki's own texts (and this engine's messages) in `language` from now on. The
+    /// collection is reopened for it on the next request.
+    pub fn set_language(&mut self, language: &str) {
+        let language = messages::supported(language);
+        if self.language != language {
+            self.language = language.to_string();
+            self.col = None;
+        }
+    }
+
+    pub fn language(&self) -> &str {
+        &self.language
+    }
+
+    /// `key` in the profile's language.
+    pub(crate) fn msg(&self, key: Key, args: &[&str]) -> String {
+        messages::text(&self.language, key, args)
     }
 
     fn save_account(&self) -> Outcome<()> {
@@ -183,8 +234,11 @@ impl Engine {
 
     /// The next card in `deck` as Anki's reviewer would show it, with the day's counts.
     pub fn current(&mut self, deck: &str) -> Outcome<Value> {
+        let language = self.language.clone();
         let col = self.col()?;
-        let did = col.get_deck_id(deck)?.ok_or_else(|| Failure::new(404, format!("No deck named {deck:?}")))?;
+        let did = col
+            .get_deck_id(deck)?
+            .ok_or_else(|| Failure::new(404, messages::text(&language, Key::DeckNotFoundNamed, &[&format!("{deck:?}")])))?;
         if col.get_current_deck()?.id != did {
             col.set_current_deck(did)?;
         }
@@ -210,16 +264,20 @@ impl Engine {
             .map(|label| label.replace(['\u{2068}', '\u{2069}'], ""))
             .collect();
         let deck_name = col.get_deck(next.card.deck_id())?.map(|d| d.human_name()).unwrap_or_else(|| deck.to_string());
+        let tr = if language == "en" { I18n::template_only() } else { I18n::new(&[messages::supported(&language)]) };
+        let (question, question_av) = extract_av(&rendered.question(), true, &tr);
+        let (answer, answer_av) = extract_av(&rendered.answer(), false, &tr);
         let card = json!({
             "card_id": cid.0,
-            "question": rendered.question(),
-            "answer": rendered.answer(),
+            "question": question,
+            "answer": answer,
             "css": rendered.css,
             "model": notetype.name,
             "deck": deck_name,
             "buttons": [1, 2, 3, 4],
             "next_reviews": next_reviews,
             "fields": fields,
+            "av": {"q": question_av, "a": answer_av},
         });
         if self.shown.map(|(id, _)| id) != Some(cid) {
             self.shown = Some((cid, Instant::now()));
@@ -234,7 +292,7 @@ impl Engine {
             2 => Rating::Hard,
             3 => Rating::Good,
             4 => Rating::Easy,
-            _ => return Err(Failure::new(400, "card_id and ease (1-4) required")),
+            _ => return Err(Failure::new(400, self.msg(Key::CardIdEaseRequired, &[]))),
         };
         let taken = match self.shown {
             Some((id, at)) if id.0 == card_id => at.elapsed().as_millis().min(u32::MAX as u128) as u32,
@@ -277,23 +335,24 @@ impl Engine {
 
     pub fn media_file(&mut self, name: &str) -> Outcome<Vec<u8>> {
         if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
-            return Err(Failure::new(400, "Invalid file name"));
+            return Err(Failure::new(400, self.msg(Key::InvalidFileName, &[])));
         }
-        fs::read(self.dir.join("collection.media").join(name))
-            .map_err(|_| Failure::new(404, "Media file not found"))
+        let missing = self.msg(Key::MediaNotFound, &[]);
+        fs::read(self.dir.join("collection.media").join(name)).map_err(|_| Failure::new(404, missing))
     }
 
     // AnkiWeb ------------------------------------------------------------------------
 
     /// Log in to AnkiWeb, or to a self-hosted sync server at `endpoint`.
     pub fn login(&mut self, username: &str, password: &str, endpoint: Option<String>) -> Outcome<()> {
-        let endpoint = endpoint.map(|e| normalize_endpoint(&e)).transpose()?;
+        let endpoint = endpoint.map(|e| normalize_endpoint(&e, &self.language)).transpose()?;
+        let failed = self.msg(Key::LoginFailed, &[]);
         let auth = self
             .rt
             .block_on(sync_login(username, password, endpoint.clone(), self.web.clone()))
             .map_err(|err| match Failure::from(err) {
                 Failure { status: 401, .. } => {
-                    Failure::new(401, "Couldn't log in. Check the username and password.")
+                    Failure::new(401, failed)
                 }
                 other => other,
             })?;
@@ -324,9 +383,11 @@ impl Engine {
     }
 
     fn auth(&self) -> Outcome<SyncAuth> {
-        let hkey = self.account.hkey.clone().ok_or_else(|| {
-            Failure::new(503, "AnkiWeb sync not configured. Please configure AnkiWeb login first.")
-        })?;
+        let hkey = self
+            .account
+            .hkey
+            .clone()
+            .ok_or_else(|| Failure::new(503, self.msg(Key::SyncNotConfigured, &[])))?;
         Ok(anki_proto::sync::SyncAuth { hkey, endpoint: self.account.endpoint.clone(), io_timeout_secs: None }
             .try_into()?)
     }
@@ -337,7 +398,8 @@ impl Engine {
         let auth = self.auth()?;
         self.wait_for_media_sync();
         let web = self.web.clone();
-        let col = self.col.as_mut().ok_or_else(|| Failure::new(500, "The collection isn't open"))?;
+        let not_open = self.msg(Key::CollectionNotOpen, &[]);
+        let col = self.col.as_mut().ok_or_else(|| Failure::new(500, not_open))?;
         let out = self.rt.block_on(col.normal_sync(auth, web))?;
         if let Some(endpoint) = out.new_endpoint {
             self.account.endpoint = Some(endpoint);
@@ -367,14 +429,14 @@ impl Engine {
         let auth = self.auth()?;
         self.wait_for_media_sync();
         self.shown = None;
-        let col = self.col.take().ok_or_else(|| Failure::new(500, "The collection isn't open"))?;
+        let col = self.col.take().ok_or_else(|| Failure::new(500, self.msg(Key::CollectionNotOpen, &[])))?;
         let web = self.web.clone();
         let result = if upload {
             self.rt.block_on(col.full_upload(auth, web))
         } else {
             self.rt.block_on(col.full_download(auth, web))
         };
-        self.col = Some(open_collection(&self.dir)?);
+        self.col = Some(open_collection(&self.dir, &self.language)?);
         result?;
         self.synced()
     }
@@ -434,15 +496,16 @@ impl Drop for Engine {
 }
 
 /// A self-hosted sync server's address as Anki expects it: http(s), ending in a slash.
-fn normalize_endpoint(endpoint: &str) -> Outcome<String> {
+fn normalize_endpoint(endpoint: &str, language: &str) -> Outcome<String> {
+    let invalid = |endpoint: &str| Failure::new(400, messages::text(language, Key::InvalidSyncAddress, &[endpoint]));
     let mut endpoint = endpoint.trim().to_string();
     if !endpoint.contains("://") {
         endpoint = format!("https://{endpoint}");
     }
     let url = reqwest::Url::parse(&endpoint)
-        .map_err(|_| Failure::new(400, format!("{endpoint} isn't a valid sync server address")))?;
+        .map_err(|_| invalid(&endpoint))?;
     if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
-        return Err(Failure::new(400, format!("{endpoint} isn't a valid sync server address")));
+        return Err(invalid(&endpoint));
     }
     if !endpoint.ends_with('/') {
         endpoint.push('/');
@@ -458,9 +521,9 @@ fn is_ankiweb(endpoint: &str) -> bool {
         .unwrap_or(false)
 }
 
-pub(crate) fn open_collection(dir: &Path) -> Outcome<Collection> {
+pub(crate) fn open_collection(dir: &Path, language: &str) -> Outcome<Collection> {
     Ok(CollectionBuilder::new(dir.join("collection.anki2"))
         .set_media_paths(dir.join("collection.media"), dir.join("collection.media.db"))
-        .set_tr(I18n::new(&["en"]))
+        .set_tr(I18n::new(&[messages::supported(language)]))
         .build()?)
 }

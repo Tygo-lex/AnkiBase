@@ -395,10 +395,10 @@ function ScoreRing({ pct }: { pct: number }) {
   const color = pct >= 80 ? '#4ade80' : pct >= 50 ? '#facc15' : '#f87171';
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--bg-tertiary)" strokeWidth={stroke} />
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" style={{ stroke: 'var(--bg-tertiary)' }} strokeWidth={stroke} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} strokeLinecap="round"
         strokeDasharray={circ} strokeDashoffset={circ * (1 - pct / 100)} transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        style={{ transition: 'stroke-dashoffset 0.6s ease' }} />
+        style={{ stroke: color, transition: 'stroke-dashoffset 0.6s ease' }} />
       <text x="50%" y="50%" textAnchor="middle" dominantBaseline="middle" fill="white" fontSize="18" fontWeight="bold">{pct}%</text>
     </svg>
   );

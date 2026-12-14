@@ -13,6 +13,7 @@ use unicode_normalization::char::is_combining_mark;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::engine::{Engine, Failure, Outcome};
+use crate::messages::Key;
 
 /// Fields AnkiBase reads a deck's words from, best first (as the server does).
 const WORD_FIELDS: &[&str] = &[
@@ -61,7 +62,8 @@ pub(crate) fn plain_text(value: &str) -> String {
 
 impl Engine {
     fn deck_id(&mut self, name: &str) -> Outcome<DeckId> {
-        self.col()?.get_deck_id(name)?.ok_or_else(|| Failure::new(404, format!("No deck named {name:?}")))
+        let missing = self.msg(Key::DeckNotFoundNamed, &[&format!("{name:?}")]);
+        self.col()?.get_deck_id(name)?.ok_or_else(|| Failure::new(404, missing))
     }
 
     fn proto_card(&mut self, cid: CardId) -> Outcome<Option<anki_proto::cards::Card>> {
@@ -155,17 +157,17 @@ impl Engine {
         let did = self.deck_id(name)?;
         self.shown = None;
         self.col()?.remove_decks_and_child_decks(&[did])?;
-        Ok(json!({"success": true, "message": format!("Deleted deck: {name}")}))
+        Ok(json!({"success": true, "message": self.msg(Key::DeckDeleted, &[name])}))
     }
 
     pub fn rename_deck(&mut self, old: &str, new: &str) -> Outcome<Value> {
         let new = new.trim();
         if new.is_empty() {
-            return Err(Failure::new(400, "The new name is empty"));
+            return Err(Failure::new(400, self.msg(Key::NewNameEmpty, &[])));
         }
         let did = self.deck_id(old)?;
         self.col()?.rename_deck(did, new)?;
-        Ok(json!({"success": true, "message": format!("Renamed deck to: {new}")}))
+        Ok(json!({"success": true, "message": self.msg(Key::DeckRenamed, &[new])}))
     }
 
     /// A media file as base64 (the Reading screen plays card audio this way).
@@ -237,6 +239,7 @@ impl Engine {
 
     /// Replace some of a note's fields, by field name.
     pub fn update_note_fields(&mut self, nid: i64, fields: &Map<String, Value>) -> Outcome<Value> {
+        let language = self.language.clone();
         let col = self.col()?;
         let mut note = col.storage.get_note(NoteId(nid))?.or_not_found(NoteId(nid))?;
         let notetype = col.get_notetype(note.notetype_id)?.or_not_found(note.notetype_id)?;
@@ -245,7 +248,9 @@ impl Engine {
                 .fields
                 .iter()
                 .position(|f| &f.name == name)
-                .ok_or_else(|| Failure::new(400, format!("The note has no field named {name:?}")))?;
+                .ok_or_else(|| {
+                    Failure::new(400, crate::messages::text(&language, Key::NoteHasNoField, &[&format!("{name:?}")]))
+                })?;
             note.set_field(index, value.as_str().unwrap_or_default())?;
         }
         col.update_note(&mut note)?;
@@ -255,13 +260,14 @@ impl Engine {
     /// Add a front/back note to `deck` with the Basic note type (or the first with two fields).
     pub fn add_basic_note(&mut self, deck: &str, front: &str, back: &str) -> Outcome<Value> {
         let did = self.deck_id(deck)?;
+        let no_notetype = self.msg(Key::NoTwoFieldNotetype, &[]);
         let col = self.col()?;
         let mut notetypes = col.get_all_notetypes()?;
         notetypes.sort_by_key(|nt| nt.name != "Basic");
         let notetype = notetypes
             .into_iter()
             .find(|nt| nt.fields.len() >= 2 && nt.config.kind() == anki_proto::notetypes::notetype::config::Kind::Normal)
-            .ok_or_else(|| Failure::new(400, "No note type with two fields found"))?;
+            .ok_or_else(|| Failure::new(400, no_notetype))?;
         let mut note = notetype.new_note();
         note.set_field(0, front)?;
         note.set_field(1, back)?;
@@ -272,10 +278,10 @@ impl Engine {
     /// Import an .apkg file (as AnkiConnect's importPackage does: with scheduling).
     pub fn import_package(&mut self, name: &str, data: &[u8]) -> Outcome<Value> {
         if !name.to_lowercase().ends_with(".apkg") && !name.to_lowercase().ends_with(".colpkg") {
-            return Err(Failure::new(400, "Only .apkg files are supported"));
+            return Err(Failure::new(400, self.msg(Key::OnlyApkg, &[])));
         }
         if name.to_lowercase().ends_with(".colpkg") {
-            return Err(Failure::new(400, "That's a whole collection backup (.colpkg). Export a deck as .apkg instead."));
+            return Err(Failure::new(400, self.msg(Key::ColpkgNotSupported, &[])));
         }
         let dir = self.dir.join("imports");
         std::fs::create_dir_all(&dir).map_err(|e| Failure::new(500, e.to_string()))?;
@@ -295,12 +301,13 @@ impl Engine {
         let updated = log.updated.len();
         Ok(json!({
             "success": true,
-            "message": format!("Imported {name}: {added} new notes, {updated} updated"),
+            "message": self.msg(Key::Imported, &[name, &added.to_string(), &updated.to_string()]),
         }))
     }
 
     pub fn card_info(&mut self, cid: i64) -> Outcome<Value> {
-        let card = self.proto_card(CardId(cid))?.ok_or_else(|| Failure::new(404, "Card not found"))?;
+        let missing = self.msg(Key::CardNotFound, &[]);
+        let card = self.proto_card(CardId(cid))?.ok_or_else(|| Failure::new(404, missing))?;
         Ok(json!({"cardId": card.id, "note": card.note_id, "deckId": card.deck_id, "type": card.ctype,
                   "queue": card.queue, "due": card.due, "interval": card.interval, "factor": card.ease_factor,
                   "reps": card.reps, "lapses": card.lapses}))

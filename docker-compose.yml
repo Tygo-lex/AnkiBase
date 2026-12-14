@@ -2,7 +2,7 @@
 # Update: `docker compose pull && docker compose up -d`. Your data stays in ./data.
 services:
   ankibase:
-    image: ghcr.io/macro002/ankibase:latest
+    image: ghcr.io/tygo-lex/ankibase:latest
     build: .
     container_name: ankibase
     restart: unless-stopped

@@ -81,6 +81,8 @@ export function Layout() {
   const syncing = useSyncState() === 'syncing';
   const app = useAppStatus();
   const serverFeatures = hasServer(app);
+  // The AI chat runs on the AnkiBase server, with your login there (in the apps: once signed in).
+  const chatAvailable = serverFeatures && (!isNative || !!app?.server_login);
   const offline = isNative && !!app?.server && !app.online;
   useAutoSync();
   const [toasts, setToasts] = useState<ToastData[]>([]);
@@ -103,7 +105,7 @@ export function Layout() {
     { to: '/study', icon: BookOpen, label: t('nav.study'), symbol: 'book' },
     // Reading needs the AnkiBase server.
     ...(serverFeatures ? [{ to: '/reading', icon: Library, label: t('nav.reading'), symbol: 'books.vertical' }] : []),
-    ...(can('import') ? [{ to: '/chat', icon: MessageSquare, label: t('nav.chat'), symbol: 'bubble.left.and.bubble.right' }] : []),
+    ...(chatAvailable && can('import') ? [{ to: '/chat', icon: MessageSquare, label: t('nav.chat'), symbol: 'bubble.left.and.bubble.right' }] : []),
     { to: '/search', icon: Search, label: t('nav.search'), symbol: 'magnifyingglass' },
     { to: '/stats', icon: BarChart3, label: t('nav.stats'), symbol: 'chart.bar' },
     ...(can('import') ? [{ to: '/import', icon: Upload, label: t('nav.import'), symbol: 'square.and.arrow.down' }] : []),
@@ -185,7 +187,7 @@ export function Layout() {
   return (
     <div className="min-h-dvh flex flex-col bg-(--bg-primary)">
       {/* Header: stays put, and covers the status bar / Dynamic Island area while scrolling */}
-      <header className="app-header sticky top-0 z-40 bg-(--bg-secondary)">
+      <header className={`app-header sticky top-0 z-40 bg-(--bg-secondary) ${studyingAnki ? 'studying' : ''}`}>
         <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-8 h-14 flex items-center justify-between w-full gap-2">
           <Link to="/" className="flex items-center gap-2 hover-opacity-80 transition-opacity shrink-0">
             <Logo className="w-7 h-7" />
