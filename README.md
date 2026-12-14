@@ -4,14 +4,60 @@
 
 <br>
 
-[![Stars](https://img.shields.io/github/stars/Macro002/AnkiBase?style=for-the-badge&logo=github&color=e94560&labelColor=161730)](https://github.com/Macro002/AnkiBase/stargazers)
+[![Fork van Macro002/AnkiBase](https://img.shields.io/badge/fork_van-Macro002%2FAnkiBase-e94560?style=for-the-badge&logo=github&labelColor=161730)](https://github.com/Macro002/AnkiBase)
 [![License](https://img.shields.io/badge/license-MIT-e94560?style=for-the-badge&labelColor=161730)](LICENSE)
-[![Last commit](https://img.shields.io/github/last-commit/Macro002/AnkiBase?style=for-the-badge&color=e94560&labelColor=161730)](https://github.com/Macro002/AnkiBase/commits/main)
-[![Docs](https://img.shields.io/badge/docs-online-e94560?style=for-the-badge&labelColor=161730)](https://macro002.github.io/AnkiBase/)
 
-**[Watch the demo](https://macro002.github.io/AnkiBase/)** · **[Install](#-install)** · **[Features](#-features)** · **[Docs](https://macro002.github.io/AnkiBase/)** · **[API](https://macro002.github.io/AnkiBase/api-reference.html)**
+**[Deze fork](#-deze-fork)** · **[Installeren](#installeren)** · **[iPhone-app](#iphone-app)** · **[Features (upstream)](#-features)**
 
 </div>
+
+## 🍴 Deze fork
+
+Dit is een fork van [Macro002/AnkiBase](https://github.com/Macro002/AnkiBase) (MIT). De basis
+is hetzelfde: je echte Anki-collectie in de browser, Quizlet-modi en AI. Deze fork voegt toe:
+
+- **Nederlandse interface**, naast de bestaande talen.
+- **Quizlet-modi op Anki-decks:** Leren, Schrijven, Toets, Matching, Blokken en Blast op je
+  gewone Anki-kaarten. Je kiest zelf welke velden de term en de definitie zijn (bijvoorbeeld
+  term *Voorkant*, definitie *Pinyin* + *Betekenis*). Oefenen telt niet als Anki-review en
+  verandert je planning niet. Flashcards zit er bewust niet bij: daarvoor is Anki zelf er.
+- **Deckmaker:** decks maken en bewerken zoals in Quizlet (term, definitie, afbeelding, lijst
+  plakken) of zoals in Anki (elk notitietype, tags, cloze). Alles wordt gewone Anki-notities.
+- **Importeren uit StudyGo en Quizlet**, met zoeken, direct als Anki-deck. Oude Quizlet-sets
+  zet je met één knop om naar Anki-decks.
+- **AI-chat met je eigen abonnement:** koppel Claude (Pro/Max) of ChatGPT (Plus/Pro) en laat
+  kaarten maken van foto's, pdf's en aantekeningen. Er draait een MCP-server mee (poort 8001),
+  zodat je ook vanuit de Claude- en ChatGPT-apps in je collectie kunt werken.
+- **TTS in de reviewer:** `{{tts}}`-velden in je kaartsjablonen worden voorgelezen met de
+  stemmen van je apparaat.
+- **iPhone-app** met alles hierboven, ook offline, en een weergave die op een telefoon past:
+  grotere kaarttekst (instelbaar), schermvullend leren en modi als veegbare rij.
+
+### Installeren
+
+Deze fork draait met Docker vanuit een checkout. Het installatiescript (`install.sh`) en de
+installatie-instructies verderop horen bij upstream en installeren de upstream-versie.
+
+```bash
+git clone https://github.com/Tygo-lex/AnkiBase.git ankibase && cd ankibase
+echo "MCP_TOKEN=$(openssl rand -hex 32)" > .env   # alleen nodig voor de MCP-server en de AI-chat
+docker compose up -d --build
+```
+
+Open daarna `http://<je server>:8000` voor de installatiewizard. Bijwerken: `git pull` en
+opnieuw `docker compose up -d --build`. Bij elke push naar `main` bouwt GitHub Actions ook
+een image (`ghcr.io/tygo-lex/ankibase`).
+
+### iPhone-app
+
+Bij elke wijziging aan `ios/` bouwt GitHub Actions een ongesigneerde `.ipa` (Actions →
+*iPhone app* → artifact van de run). Installeer die met SideStore of AltStore; die signeren
+hem met je Apple ID. Zelf bouwen kan ook, zie [`ios/`](ios/).
+
+---
+
+*Hieronder staat de README van upstream. Links naar releases, de documentatie en het
+installatiescript verwijzen naar het oorspronkelijke project.*
 
 AnkiBase is a self-hosted web app for language learners. It runs your **real Anki collection** in the browser, plays **Quizlet sets** in every Quizlet mode, and uses **AI** to turn the words you're learning into short stories you can read with tap-to-translate. It runs on your own server, so your decks stay with you.
 

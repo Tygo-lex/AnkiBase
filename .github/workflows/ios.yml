@@ -9,6 +9,7 @@ on:
   push:
     paths:
       - "ios/**"
+      - "frontend/**"
       - "!ios/**/*.md"
       - ".github/workflows/ios.yml"
 
