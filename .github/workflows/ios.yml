@@ -22,10 +22,14 @@ concurrency:
 
 jobs:
   ipa:
-    # Intel Mac: GitHub has had too few arm64 Macs (jobs queued and then dropped). The app
-    # is built for iPhone (arm64) either way.
-    runs-on: macos-15-intel
-    timeout-minutes: 90
+    # On an arm64 and an Intel Mac at once: GitHub has had too few arm64 Macs (jobs queued
+    # and then dropped). Both build the same .ipa for iPhone; use whichever finishes first.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -59,8 +63,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ios/engine/target
-          key: ios-${{ hashFiles('ios/engine/Cargo.lock', 'ios/engine/rust-toolchain.toml') }}
-          restore-keys: ios-
+          key: ios-${{ matrix.runner }}-${{ hashFiles('ios/engine/Cargo.lock', 'ios/engine/rust-toolchain.toml') }}
+          restore-keys: ios-${{ matrix.runner }}-
 
       - name: Engine, web UI, Anki's pages and icons
         working-directory: ios
@@ -99,7 +103,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.ipa.outputs.name }}
+          name: ${{ steps.ipa.outputs.name }}-${{ matrix.runner }}
           path: ios/dist/${{ steps.ipa.outputs.name }}
           retention-days: 30
           if-no-files-found: error
