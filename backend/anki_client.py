@@ -174,6 +174,20 @@ class AnkiConnectClient:
     async def get_model_field_names(self, model_name: str) -> list[str]:
         return await self.request("modelFieldNames", modelName=model_name)
 
+    async def get_model_templates(self, model_name: str) -> dict:
+        """{template name: {"Front": ..., "Back": ...}}"""
+        return await self.request("modelTemplates", modelName=model_name)
+
+    async def create_model(self, model_name: str, fields: list[str], templates: list[dict], css: str) -> dict:
+        """templates: [{"Name", "Front", "Back"}]"""
+        return await self.request("createModel", modelName=model_name, inOrderFields=fields,
+                                  cardTemplates=templates, css=css, isCloze=False)
+
+    async def update_note_model(self, note_id: int, model_name: str, fields: dict) -> None:
+        """Switch a note to another note type, keeping its cards and their scheduling
+        (fields and templates are matched by name); `fields` are the note's new field values."""
+        return await self.request("updateNoteModel", note={"id": note_id, "modelName": model_name, "fields": fields})
+
     # Import/Export
     async def import_package(self, path: str) -> None:
         """Import an .apkg file from a path on this server."""

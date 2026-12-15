@@ -37,7 +37,9 @@ from database import (
     get_user,
 )
 from maker import is_simple_note
-from term_cards import basic_model as _basic_model, ensure_deck as _maker_ensure_deck, with_image as _maker_with_image
+from term_cards import (basic_model as _basic_model, ensure_deck as _maker_ensure_deck, with_image as _maker_with_image,
+                        ensure_ankibase_model as _ensure_ankibase_model, parse_ankibase_model as _parse_ankibase_model,
+                        LANG_CODE as _LANG_CODE)
 from ankiweb_credentials import AnkiWebCredentials
 from anki_accounts import AnkiAccountManager
 import anki_server
@@ -2424,33 +2426,62 @@ async def _anki_deck_notes(client: AnkiConnectClient, anki_deck_id: int) -> tupl
     return name, (await client.get_notes_info(note_ids) if note_ids else [])
 
 
-def _fields_answer(info: dict) -> dict:
-    return {"fields": info["fields"], "front": info["front"], "back": info["back"]}
+def _escape_deck(name: str) -> str:
+    return name.replace("\\", "\\\\").replace('"', '\\"')
+
+
+async def _anki_study_state(client: AnkiConnectClient, anki_deck_id: int) -> dict:
+    """Everything the Quizlet modes need of an Anki deck: its notes, the term / definition
+    choice, the learned notes (at least one card that is neither new nor suspended; subdecks
+    included) and the cards the modes get."""
+    from anki_cards import deck_fields, notes_to_cards, select_cards, main_model, tts_languages
+    name, notes = await _anki_deck_notes(client, anki_deck_id)
+    saved = get_anki_study_fields(anki_deck_id)
+    info = deck_fields(notes, saved)
+    learned_only = (saved or {}).get("learned_only", True) is not False
+    learned_ids = set(await client.find_notes(f'"deck:{_escape_deck(name)}" -is:new -is:suspended')) if notes else set()
+    cards, counts = select_cards(notes_to_cards(notes, saved), learned_ids, learned_only)
+    model = main_model(notes)
+    templates = await client.get_model_templates(model) if model else {}
+    return {"notes": notes, "info": info, "saved": saved, "learned_only": learned_only, "cards": cards,
+            **counts, **tts_languages(templates, info["front"], info["back"])}
+
+
+def _fields_answer(state: dict) -> dict:
+    info = state["info"]
+    return {"fields": info["fields"], "front": info["front"], "back": info["back"],
+            **{k: state[k] for k in ("learned_only", "learned", "total", "filtered", "front_lang", "back_lang")}}
 
 
 class AnkiStudyFieldsRequest(BaseModel):
-    front: list[str] = []
-    back: list[str] = []
+    front: Optional[list[str]] = None
+    back: Optional[list[str]] = None
+    learned_only: Optional[bool] = None
 
 
 @app.get("/api/anki-study/{anki_deck_id}/fields")
 async def anki_study_fields(anki_deck_id: int, client: AnkiConnectClient = Depends(get_anki_client), _: dict = Depends(require_auth)):
-    """The note fields of an Anki deck and which of them are term and definition."""
-    from anki_cards import deck_fields
-    _, notes = await _anki_deck_notes(client, anki_deck_id)
-    return _fields_answer(deck_fields(notes, get_anki_study_fields(anki_deck_id)))
+    """The note fields of an Anki deck, which of them are term and definition, and whether only
+    learned notes are used."""
+    return _fields_answer(await _anki_study_state(client, anki_deck_id))
 
 
 @app.put("/api/anki-study/{anki_deck_id}/fields")
 async def anki_study_set_fields(anki_deck_id: int, request: AnkiStudyFieldsRequest, client: AnkiConnectClient = Depends(get_anki_client), _: dict = Depends(require_auth)):
     from anki_cards import deck_fields
     _, notes = await _anki_deck_notes(client, anki_deck_id)
+    saved = get_anki_study_fields(anki_deck_id) or {}
     fields = deck_fields(notes)["fields"]
-    for side in (request.front, request.back):
-        if not side or any(f not in fields for f in side):
-            raise HTTPException(status_code=400, detail="Choose at least one field of this deck for the term and for the definition")
-    set_anki_study_fields(anki_deck_id, request.front, request.back)
-    return {"fields": fields, "front": request.front, "back": request.back}
+    if request.front is None and request.back is None and request.learned_only is not None:
+        front, back = saved.get("front", []), saved.get("back", [])  # only the learned setting changes
+    else:
+        front, back = request.front or [], request.back or []
+        for side in (front, back):
+            if not side or any(f not in fields for f in side):
+                raise HTTPException(status_code=400, detail="Choose at least one field of this deck for the term and for the definition")
+    learned_only = request.learned_only if request.learned_only is not None else saved.get("learned_only", True)
+    set_anki_study_fields(anki_deck_id, front, back, learned_only)
+    return _fields_answer(await _anki_study_state(client, anki_deck_id))
 
 
 class MakerRow(BaseModel):
@@ -2461,10 +2492,16 @@ class MakerRow(BaseModel):
     definition_image: Optional[str] = None
 
 
+class MakerLanguages(BaseModel):
+    term: Optional[str] = None
+    definition: Optional[str] = None
+
+
 class MakerSimpleRequest(BaseModel):
     rows: list[MakerRow]
     deleted: list[int] = []
     reverse: bool = False
+    languages: MakerLanguages = MakerLanguages()
 
 
 class MakerNoteCreate(BaseModel):
@@ -2483,7 +2520,12 @@ class MakerNoteUpdate(BaseModel):
 async def maker_get_deck(deck_name: str, client: AnkiConnectClient = Depends(get_anki_client), _: dict = Depends(require_auth)):
     ids = await client.find_notes('deck:"' + deck_name.replace('"', '\\"') + '"')
     notes = await client.get_notes_info(ids) if ids else []
-    return {"deck": deck_name, "notes": [
+    ankibase_models = [n["modelName"] for n in notes if is_simple_note(n) and _parse_ankibase_model(n["modelName"])]
+    languages = {"term": None, "definition": None}
+    if ankibase_models:
+        term, definition, _ = _parse_ankibase_model(max(set(ankibase_models), key=lambda m: (ankibase_models.count(m), -ankibase_models.index(m))))
+        languages = {"term": term, "definition": definition}
+    return {"deck": deck_name, "languages": languages, "notes": [
         {"note_id": n["noteId"], "model": n["modelName"],
          "fields": {k: v["value"] for k, v in sorted(n["fields"].items(), key=lambda kv: kv[1]["order"])},
          "tags": n["tags"], "simple": is_simple_note(n)} for n in notes]}
@@ -2491,11 +2533,22 @@ async def maker_get_deck(deck_name: str, client: AnkiConnectClient = Depends(get
 
 @app.post("/api/maker/decks/{deck_name}/simple")
 async def maker_save_simple(deck_name: str, request: MakerSimpleRequest, client: AnkiConnectClient = Depends(get_anki_client), _: str = Depends(require("import"))):
+    term_lang, definition_lang = request.languages.term, request.languages.definition
+    for code in (term_lang, definition_lang):
+        if code is not None and not _LANG_CODE.match(code):
+            raise HTTPException(status_code=400, detail=f"Invalid language code: {code}")
     try:
         await _maker_ensure_deck(client, deck_name)
         if request.deleted:
             await client.delete_notes(request.deleted)
-        model, model_fields = await _basic_model(client, request.reverse)
+        model = await _ensure_ankibase_model(client, term_lang, definition_lang, request.reverse)
+        basic_names = set()
+        if any(row.note_id for row in request.rows):
+            for reverse in (False, True):
+                try:
+                    basic_names.add((await _basic_model(client, reverse))[0])
+                except HTTPException:
+                    pass  # no plain note type in this collection
         ids = []
         for row in request.rows:
             term = await _maker_with_image(client, row.term, row.term_image)
@@ -2503,11 +2556,21 @@ async def maker_save_simple(deck_name: str, request: MakerSimpleRequest, client:
             if row.note_id:
                 info = (await client.get_notes_info([row.note_id]))[0]
                 front, back = [k for k, _ in sorted(info["fields"].items(), key=lambda kv: kv[1]["order"])][:2]
+                current = info["modelName"]
+                if current in basic_names or _parse_ankibase_model(current):
+                    # Keep the note's own reverse-ness so no card is removed; scheduling stays (matched by name).
+                    reverse = len(await client.get_model_templates(current)) == 2
+                    target = await _ensure_ankibase_model(client, term_lang, definition_lang, reverse)
+                    if target != current:
+                        try:
+                            await client.update_note_model(row.note_id, target, {"Front": term, "Back": definition})
+                            front, back = "Front", "Back"
+                        except AnkiError:
+                            pass  # e.g. a localised Basic type whose names don't match: keep it, fields only
                 await client.update_note_fields(row.note_id, {front: term, back: definition})
                 ids.append(row.note_id)
             else:
-                front, back = model_fields[:2]
-                ids.append(await client.add_note(deck_name, model, {front: term, back: definition}, allow_duplicate=True))
+                ids.append(await client.add_note(deck_name, model, {"Front": term, "Back": definition}, allow_duplicate=True))
         return {"note_ids": ids}
     except AnkiError as e:
         raise HTTPException(status_code=502, detail=str(e))
@@ -2585,9 +2648,7 @@ async def quizlet_get_deck(deck_id: int, user: dict = Depends(require_auth)):
     if anki_id is not None:
         import review
         from urllib.parse import quote
-        from anki_cards import notes_to_cards
-        _, notes = await _anki_deck_notes(get_anki_client(), anki_id)
-        deck["cards"] = notes_to_cards(notes, get_anki_study_fields(anki_id))
+        deck["cards"] = (await _anki_study_state(get_anki_client(), anki_id))["cards"]
         deck["card_count"] = len(deck["cards"])
         token = review.media_token(security.signing_key(), user["user_id"], (get_active_account() or {}).get("id", 0))
         for c in deck["cards"]:
