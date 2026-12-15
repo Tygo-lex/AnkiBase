@@ -22,12 +22,12 @@ concurrency:
 
 jobs:
   ipa:
-    # On an arm64 and an Intel Mac at once: GitHub has had too few arm64 Macs (jobs queued
-    # and then dropped). Both build the same .ipa for iPhone; use whichever finishes first.
+    # On several kinds of Mac at once: GitHub has had too few of some (jobs queued and then
+    # dropped). All build the same .ipa for iPhone; use whichever finishes first.
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel, macos-14, macos-26]
+        runner: [macos-26, macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
