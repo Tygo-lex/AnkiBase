@@ -16,6 +16,8 @@ import {
   type GradeResult, type Side,
 } from './shared';
 import { AccentBar, Html, Segmented, SettingRow, SidePanel, Toggle } from './ui';
+import { SpeakButton } from './SpeakButton';
+import { promptSide, useAutoSpeak } from './speechContext';
 
 interface Question {
   id: number;
@@ -182,6 +184,9 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
   const card = question ? byId.get(question.id) ?? null : null;
   const correctHtml = card && question ? answerOf(card, question.side) : '';
   const promptHtml = card && question ? promptOf(card, question.side) : '';
+  // Anki decks with {{tts}}: the question is read out, and the answer once it is given.
+  useAutoSpeak(promptHtml, promptSide(question?.side ?? 'definition'), !pending);
+  useAutoSpeak(correctHtml, question?.side ?? 'definition', !!pending);
 
   const finish = useCallback((correct: boolean) => {
     if (!state || !question) return;
@@ -421,6 +426,7 @@ export function LearnMode({ deckId, title, cards, favorites, onReviewed, onLevel
           </div>
           <div className={`flex-1 flex items-center gap-4 py-4 ${showImage ? '' : 'justify-center text-center'}`}>
             <Html html={promptHtml} className={`${sizeClass(promptText)} font-medium leading-snug flex-1 min-w-0 ${showImage ? '' : 'text-center'}`} />
+            <SpeakButton html={promptHtml} side={promptSide(question.side)} />
             {showImage && (
               <img src={card.image!} alt="" className="w-32 h-32 sm:w-40 sm:h-40 object-contain rounded-lg shrink-0"
                 onError={() => setBrokenImages(s => new Set(s).add(card.id))} />

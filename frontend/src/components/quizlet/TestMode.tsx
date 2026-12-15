@@ -9,6 +9,8 @@ import {
   type AnswerWith, type Grading, type Side,
 } from './shared';
 import { AccentBar, Html, Segmented, Stepper, Toggle } from './ui';
+import { SpeakButton } from './SpeakButton';
+import { promptSide } from './speechContext';
 
 type Kind = 'tf' | 'mc' | 'matching' | 'written';
 
@@ -420,7 +422,10 @@ function SingleQ({ q, a, byId, reveal, locked, grading, showAccents, overridden,
 
   return (
     <>
-      <Html html={promptOf(card, q.side)} className="text-xl font-medium leading-snug" />
+      <div className="flex items-start gap-2">
+        <Html html={promptOf(card, q.side)} className="text-xl font-medium leading-snug flex-1 min-w-0" />
+        <SpeakButton html={promptOf(card, q.side)} side={promptSide(q.side)} />
+      </div>
       {q.kind === 'tf' && (
         <>
           <div className="border-l-2 border-white/15 pl-3">

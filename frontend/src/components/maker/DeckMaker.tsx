@@ -2,16 +2,20 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Loader2 } from 'lucide-react';
-import { ankiStudy, decks, maker, type MakerNote } from '../../api';
+import { ankiStudy, decks, maker, type MakerLanguages, type MakerNote } from '../../api';
 import { SimpleEditor } from './SimpleEditor';
 import { newRow, type Row } from './rows';
 import { AdvancedEditor } from './AdvancedEditor';
+import { SpeechLanguages } from './SpeechLanguages';
 
 type Mode = 'simple' | 'advanced';
 const MODE_KEY = 'ankibase.makerMode';
 
 /** Notes the simple editor can show as a plain row: two fields, text only. */
 const isPlainSimple = (n: MakerNote) => n.simple && !Object.values(n.fields).some(v => /<img|\[sound:/i.test(v));
+/** Note types the simple editor writes now (bigger text, the deck's TTS languages). */
+const isAnkiBaseType = (n: MakerNote) => n.model.startsWith('AnkiBase (');
+const NO_LANGUAGES: MakerLanguages = { term: null, definition: null };
 const text = (html: string) => html.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
 
 /** Make or edit an Anki deck, Quizlet-style (simple) or Anki-style (advanced). Both write real Anki notes. */
@@ -29,6 +33,8 @@ export function DeckMaker() {
   const [rows, setRows] = useState<Row[]>(existing ? [] : [newRow(), newRow(), newRow()]);
   const [deleted, setDeleted] = useState<number[]>([]);
   const [reverse, setReverse] = useState(false);
+  const [languages, setLanguages] = useState<MakerLanguages>(NO_LANGUAGES);
+  const [savedLanguages, setSavedLanguages] = useState<MakerLanguages>(NO_LANGUAGES);
   const [loading, setLoading] = useState(!!existing);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,10 +42,13 @@ export function DeckMaker() {
   const load = useCallback(async (name: string) => {
     const r = await maker.deck(name);
     setNotes(r.notes);
+    const langs = r.languages ?? NO_LANGUAGES;
+    setLanguages(langs);
+    setSavedLanguages(langs);
     setRows(r.notes.filter(isPlainSimple).map(n => {
       const [term = '', definition = ''] = Object.values(n.fields);
       const row = { note_id: n.note_id, term: text(term), definition: text(definition) };
-      return newRow({ ...row, orig: row.term + '\u0000' + row.definition });
+      return newRow({ ...row, orig: row.term + '\u0000' + row.definition, html: [term, definition] });
     }));
     setDeleted([]);
   }, []);
@@ -60,9 +69,16 @@ export function DeckMaker() {
     setBusy(true);
     setError(null);
     try {
+      // Other languages, or notes still on Anki's Basic type: every row goes along, so the
+      // server moves them all to the deck's note type (scheduling stays).
+      const everyRow = languages.term !== savedLanguages.term || languages.definition !== savedLanguages.definition
+        || notes.some(n => isPlainSimple(n) && !isAnkiBaseType(n));
       const filled = rows.filter(r => (r.term.trim() || r.definition.trim() || r.term_image || r.definition_image)
-        && (!r.note_id || r.term_image || r.definition_image || r.term + '\u0000' + r.definition !== r.orig));
-      await maker.saveSimple(deckName, filled.map(r => ({ note_id: r.note_id, term: r.term, definition: r.definition, term_image: r.term_image, definition_image: r.definition_image })), deleted, reverse);
+        && (everyRow || !r.note_id || r.term_image || r.definition_image || r.term + '\u0000' + r.definition !== r.orig));
+      const untouched = (r: Row) => !!r.html && !r.term_image && !r.definition_image && r.term + '\u0000' + r.definition === r.orig;
+      await maker.saveSimple(deckName, filled.map(r => untouched(r)
+        ? { note_id: r.note_id, term: r.html![0], definition: r.html![1] }
+        : { note_id: r.note_id, term: r.term, definition: r.definition, term_image: r.term_image, definition_image: r.definition_image }), deleted, reverse, languages);
       if (practise) {
         const id = (await decks.names()).decks[deckName];
         const { quizlet_deck_id } = await ankiStudy.open(id);
@@ -125,6 +141,7 @@ export function DeckMaker() {
               {t('maker.reverse')}
             </label>
           )}
+          <SpeechLanguages value={languages} onChange={setLanguages} />
           <SimpleEditor rows={rows} setRows={setRows} readOnly={notes.filter(n => !isPlainSimple(n))}
             onDelete={deleteRow} onOpenAdvanced={() => switchMode('advanced')} />
           {/* On a phone the buttons stay at hand above the tab bar, however long the list gets */}
