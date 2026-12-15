@@ -65,8 +65,9 @@ builds `../frontend`, takes Anki's pages from the matching `aqt` wheel
 (`scripts/xcode.sh prepare`, XcodeGen, then `xcodebuild` without signing). It runs on
 pushes that change `ios/` and by hand (Actions → iPhone app → Run workflow, once the
 workflow is on the default branch). The `.ipa` is the run's artifact, kept 30 days;
-SideStore or AltStore signs it when you install it. It builds on an arm64 and an Intel Mac
-at once (GitHub sometimes has too few arm64 Macs); both make the same `.ipa`.
+SideStore or AltStore signs it when you install it. It builds on three kinds of Mac at once
+(`macos-26`, `macos-15`, `macos-15-intel`; GitHub sometimes has too few of one); all make the
+same `.ipa`. Bump `CFBundleVersion` in `Info.plist` so SideStore and AltStore see an update.
 
 ## Build in Xcode (on a Mac)
 

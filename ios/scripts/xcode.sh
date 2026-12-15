@@ -68,6 +68,10 @@ prepare() {
   {
     echo "// Made by scripts/xcode.sh from local.env."
     echo "PRODUCT_BUNDLE_IDENTIFIER = ${ANKIBASE_BUNDLE_ID:-io.github.ankibase}"
+    # Xcode writes CFBundleShortVersionString and CFBundleVersion from these settings (it makes
+    # the app's Info.plist itself), so they come from Info.plist here.
+    echo "MARKETING_VERSION = $(sed -n 's:.*<key>CFBundleShortVersionString</key><string>\(.*\)</string>.*:\1:p' Info.plist)"
+    echo "CURRENT_PROJECT_VERSION = $(sed -n 's:.*<key>CFBundleVersion</key><string>\(.*\)</string>.*:\1:p' Info.plist)"
     [ -z "${ANKIBASE_TEAM_ID:-}" ] || echo "DEVELOPMENT_TEAM = $ANKIBASE_TEAM_ID"
   } > "$out/Local.xcconfig.new"
   if cmp -s "$out/Local.xcconfig.new" "$out/Local.xcconfig"; then

@@ -1,8 +1,10 @@
 # AnkiBase with Docker: `docker compose up -d`, then open http://<this machine>:8000.
-# Update: `docker compose pull && docker compose up -d`. Your data stays in ./data.
+# Update: `docker compose up -d` (it pulls the newest image itself). Your data stays in ./data.
 services:
   ankibase:
     image: ghcr.io/tygo-lex/ankibase:latest
+    # `docker compose up -d` fetches the newest image first and restarts only if it changed.
+    pull_policy: always
     build: .
     container_name: ankibase
     restart: unless-stopped

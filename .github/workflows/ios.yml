@@ -22,12 +22,12 @@ concurrency:
 
 jobs:
   ipa:
-    # On an arm64 and an Intel Mac at once: GitHub has had too few arm64 Macs (jobs queued
-    # and then dropped). Both build the same .ipa for iPhone; use whichever finishes first.
+    # On several kinds of Mac at once: GitHub has had too few of some (jobs queued and then
+    # dropped). All build the same .ipa for iPhone; use whichever finishes first.
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        runner: [macos-26, macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
@@ -97,6 +97,10 @@ jobs:
           name="AnkiBase-$version-$build-${GITHUB_SHA::7}.ipa"
           rm -rf .build/ipa && mkdir -p .build/ipa/Payload dist
           cp -R .build/dd/Build/Products/Release-iphoneos/AnkiBase.app .build/ipa/Payload/
+          # SideStore and AltStore read the version from the app: it must be the one in Info.plist.
+          app=.build/ipa/Payload/AnkiBase.app/Info.plist
+          test "$(plutil -extract CFBundleShortVersionString raw "$app")" = "$version"
+          test "$(plutil -extract CFBundleVersion raw "$app")" = "$build"
           (cd .build/ipa && zip -qry "../../dist/$name" Payload)
           echo "name=$name" >> "$GITHUB_OUTPUT"
           ls -lh dist
