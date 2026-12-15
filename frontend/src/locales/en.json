@@ -483,7 +483,7 @@
     "speakTerm": "Term is spoken in",
     "speakDefinition": "Definition is spoken in",
     "speakNone": "Not spoken",
-    "speechHint": "Uses your device's voices, here and in Anki. Saving moves the deck's cards to AnkiBase's note type with bigger text; their scheduling stays."
+    "speechHint": "Uses your device's voices, here and in Anki. Saving moves the deck's cards to AnkiBase's note type with bigger text; their scheduling stays. Anki may then ask once for a full sync."
   },
   "quizlet": {
     "backToDecks": "Back to Decks",

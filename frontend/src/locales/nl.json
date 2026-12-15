@@ -483,7 +483,7 @@
     "speakTerm": "Term wordt uitgesproken in",
     "speakDefinition": "Definitie wordt uitgesproken in",
     "speakNone": "Niet uitgesproken",
-    "speechHint": "Gebruikt de stemmen van je apparaat, hier en in Anki. Bij opslaan krijgen de kaarten van de deck het notitietype van AnkiBase met grotere tekst. De planning blijft behouden."
+    "speechHint": "Gebruikt de stemmen van je apparaat, hier en in Anki. Bij opslaan gaan de kaarten van het deck naar het notitietype van AnkiBase met grotere tekst. De planning blijft behouden. Anki kan daarna één keer om een volledige synchronisatie vragen."
   },
   "quizlet": {
     "backToDecks": "Terug naar Decks",
