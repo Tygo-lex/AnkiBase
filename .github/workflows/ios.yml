@@ -97,6 +97,10 @@ jobs:
           name="AnkiBase-$version-$build-${GITHUB_SHA::7}.ipa"
           rm -rf .build/ipa && mkdir -p .build/ipa/Payload dist
           cp -R .build/dd/Build/Products/Release-iphoneos/AnkiBase.app .build/ipa/Payload/
+          # SideStore and AltStore read the version from the app: it must be the one in Info.plist.
+          app=.build/ipa/Payload/AnkiBase.app/Info.plist
+          test "$(plutil -extract CFBundleShortVersionString raw "$app")" = "$version"
+          test "$(plutil -extract CFBundleVersion raw "$app")" = "$build"
           (cd .build/ipa && zip -qry "../../dist/$name" Payload)
           echo "name=$name" >> "$GITHUB_OUTPUT"
           ls -lh dist

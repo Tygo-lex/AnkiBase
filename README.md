@@ -41,12 +41,12 @@ installatie-instructies verderop horen bij upstream en installeren de upstream-v
 ```bash
 git clone https://github.com/Tygo-lex/AnkiBase.git ankibase && cd ankibase
 echo "MCP_TOKEN=$(openssl rand -hex 32)" > .env   # alleen nodig voor de MCP-server en de AI-chat
-docker compose pull && docker compose up -d
+docker compose up -d
 ```
 
 Open daarna `http://<je server>:8000` voor de installatiewizard. Bij elke push naar `main`
 bouwt GitHub Actions het image `ghcr.io/tygo-lex/ankibase:latest`. Bijwerken:
-`git pull && docker compose pull && docker compose up -d`. Zelf bouwen uit de checkout kan
+`docker compose up -d`; die haalt eerst het nieuwste image op (`pull_policy: always`). Zelf bouwen uit de checkout kan
 met `docker compose up -d --build`.
 
 ### iPhone-app
