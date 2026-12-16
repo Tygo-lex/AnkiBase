@@ -1,8 +1,36 @@
-/** Anki's {{tts lang:Field}}: spoken by the device's own voices (Web Speech API, also in the
- *  iPhone app's web view). Anki writes languages as zh_CN; the browser wants zh-CN. */
+import { isIOS, post } from '../../native';
+
+/** Anki's {{tts lang:Field}}: spoken by the device's own voices. In the iPhone app by iOS
+ *  itself (Speech.swift: the web view's speech is silent on silent mode and before a tap),
+ *  elsewhere by the Web Speech API. Anki writes languages as zh_CN; the browser wants zh-CN. */
 export interface TtsTag { text: string; lang: string; voices?: string[]; speed?: number }
 
-export const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
+export const canSpeak = isIOS || (typeof window !== 'undefined' && 'speechSynthesis' in window);
+
+let nextId = 0;
+
+function speakNative(tag: TtsTag, done: () => void): () => void {
+  const id = String(++nextId);
+  let finished = false;
+  const onDone = (e: Event) => {
+    if ((e as CustomEvent<{ id: string }>).detail?.id !== id) return;
+    window.removeEventListener('ankibase-speech-done', onDone);
+    if (!finished) { finished = true; done(); }
+  };
+  window.addEventListener('ankibase-speech-done', onDone);
+  post({ type: 'speak', id, text: tag.text, lang: tag.lang, voices: tag.voices ?? [], speed: tag.speed ?? 0 });
+  return () => {
+    finished = true;
+    window.removeEventListener('ankibase-speech-done', onDone);
+    post({ type: 'speak-stop', id });
+  };
+}
+
+/** Stops whatever is being said. */
+export function stopSpeaking() {
+  if (isIOS) post({ type: 'speak-stop' });
+  else if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+}
 
 function pickVoice(lang: string, names: string[] = []): SpeechSynthesisVoice | undefined {
   const voices = window.speechSynthesis.getVoices();
@@ -16,6 +44,7 @@ function pickVoice(lang: string, names: string[] = []): SpeechSynthesisVoice | u
 /** Speaks one tag; `done` runs when it ends or can't be spoken. Returns a stop function. */
 export function speak(tag: TtsTag, done: () => void): () => void {
   if (!canSpeak || !tag.text.trim()) { done(); return () => {}; }
+  if (isIOS) return speakNative(tag, done);
   const lang = tag.lang.replace('_', '-');
   const u = new SpeechSynthesisUtterance(tag.text);
   u.lang = lang;

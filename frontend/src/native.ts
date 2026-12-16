@@ -28,7 +28,7 @@ export const isDesktop = ['windows', 'macos', 'linux'].includes(native?.platform
 /** What the app runs on, for "this phone" / "this computer". */
 export const device = isDesktop ? 'computer' : 'phone';
 
-function post(message: Record<string, unknown>) {
+export function post(message: Record<string, unknown>) {
   try {
     if (w.AnkiBaseAndroid) w.AnkiBaseAndroid.postMessage(JSON.stringify(message));
     else w.webkit?.messageHandlers?.ankibase?.postMessage(message);

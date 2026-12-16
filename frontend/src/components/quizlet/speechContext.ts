@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect } from 'react';
-import { canSpeak, speak } from '../study/speech';
+import { canSpeak, speak, stopSpeaking } from '../study/speech';
 import { stripHtml } from './shared';
 
 /** The TTS languages of an Anki deck's terms and definitions (from its note type's {{tts}}),
@@ -20,6 +20,6 @@ export function useAutoSpeak(html: string, side: 'term' | 'definition', enabled 
   useEffect(() => {
     if (!enabled || !lang || !canSpeak || !html) return;
     say(html, lang);
-    return () => window.speechSynthesis.cancel();
+    return () => stopSpeaking();
   }, [html, lang, enabled]);
 }

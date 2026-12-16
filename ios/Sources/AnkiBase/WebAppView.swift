@@ -30,6 +30,10 @@ struct WebAppView: UIViewRepresentable {
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
         context.coordinator.web = web
+        Speech.configureAudio()
+        Speech.shared.finished = { [weak coordinator = context.coordinator] id in
+            coordinator?.send("ankibase-speech-done", ["id": id])
+        }
         web.load(URLRequest(url: AppSchemeHandler.start))
 
         // The tab bar, along the bottom (it makes room for the home indicator itself);
@@ -162,13 +166,19 @@ struct WebAppView: UIViewRepresentable {
                 }
             case "reminders-refresh":
                 Reminders.shared.refresh()
+            case "speak":
+                Speech.shared.speak(id: body["id"] as? String ?? "", text: body["text"] as? String ?? "",
+                                    lang: body["lang"] as? String ?? "", voices: body["voices"] as? [String] ?? [],
+                                    speed: body["speed"] as? Double)
+            case "speak-stop":
+                Speech.shared.stop(id: body["id"] as? String)
             default:
                 break
             }
         }
 
         /// An event for the page (native.ts listens for it).
-        private func send(_ event: String, _ detail: [String: Any]) {
+        func send(_ event: String, _ detail: [String: Any]) {
             guard let data = try? JSONSerialization.data(withJSONObject: detail) else { return }
             let json = String(decoding: data, as: UTF8.self)
             web?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('\(event)', {detail: \(json)}))")
