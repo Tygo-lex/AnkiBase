@@ -478,7 +478,12 @@
     "addNote": "Opmerking toevoegen",
     "saveNote": "Opmerking opslaan",
     "notesInDeck_one": "{{count}} opmerking",
-    "notesInDeck_other": "{{count}} opmerkingen"
+    "notesInDeck_other": "{{count}} opmerkingen",
+    "speech": "Uitspraak",
+    "speakTerm": "Term wordt uitgesproken in",
+    "speakDefinition": "Definitie wordt uitgesproken in",
+    "speakNone": "Niet uitgesproken",
+    "speechHint": "Gebruikt de stemmen van je apparaat, hier en in Anki. Bij opslaan gaan de kaarten van het deck naar het notitietype van AnkiBase met grotere tekst. De planning blijft behouden. Anki kan daarna één keer om een volledige synchronisatie vragen."
   },
   "quizlet": {
     "backToDecks": "Terug naar Decks",
@@ -1387,7 +1392,9 @@
     "typeAnswer": "Typ je antwoord",
     "card": "Kaart",
     "congrats": "Gefeliciteerd! Je hebt dit deck voorlopig afgemaakt.",
-    "legacy": "Anki's revisor is niet beschikbaar, dus kaarten worden gekozen op vervaldatum (dagelijkse limieten niet toegepast)."
+    "legacy": "Anki's revisor is niet beschikbaar, dus kaarten worden gekozen op vervaldatum (dagelijkse limieten niet toegepast).",
+    "mute": "Dempen: geen geluid uit zichzelf",
+    "unmute": "Geluid aan"
   },
   "addCard": {
     "deck": "deck",
@@ -1453,6 +1460,9 @@
     "description": "Kies welke velden van de notitie de modi als term en als definitie tonen. Kies er meerdere om ze samen te tonen.",
     "term": "Term",
     "definition": "Definitie",
-    "save": "Opslaan"
+    "save": "Opslaan",
+    "learnedOnly": "Alleen kaarten die je al hebt geleerd in Anki",
+    "learnedCount": "{{learned}} van {{total}} geleerd. Nieuwe kaarten blijven buiten de leermodi, ook als foute antwoorden.",
+    "tooFewLearned": "Minder dan 4 geleerd: voorlopig worden alle kaarten gebruikt."
   }
 }

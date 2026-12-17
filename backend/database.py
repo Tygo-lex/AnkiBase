@@ -1512,8 +1512,8 @@ def get_anki_study_fields(anki_deck_id: int) -> Optional[dict]:
         return None
     return saved if isinstance(saved, dict) else None
 
-def set_anki_study_fields(anki_deck_id: int, front: list[str], back: list[str]) -> None:
-    set_setting(_anki_fields_key(anki_deck_id), json.dumps({"front": front, "back": back}))
+def set_anki_study_fields(anki_deck_id: int, front: list[str], back: list[str], learned_only: bool = True) -> None:
+    set_setting(_anki_fields_key(anki_deck_id), json.dumps({"front": front, "back": back, "learned_only": learned_only}))
 
 def get_user_accent(user_id: int) -> Optional[dict]:
     with get_db() as conn:

@@ -8,7 +8,7 @@
 //! on the phone, next to the collection, with or without a server. Practising here is
 //! never an Anki review: the collection's scheduling isn't touched.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
@@ -54,12 +54,29 @@ pub struct Card {
     pub image: Option<String>,
 }
 
-/// The note fields that are the term (`front`) and the definition (`back`).
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+/// The note fields that are the term (`front`) and the definition (`back`), and whether
+/// the modes only use notes that were learned in Anki.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Choice {
     pub front: Vec<String>,
     pub back: Vec<String>,
+    /// Only notes with a card that isn't new or suspended (while at least `MIN_LEARNED` are).
+    #[serde(default = "yes")]
+    pub learned_only: bool,
 }
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for Choice {
+    fn default() -> Choice {
+        Choice { front: Vec::new(), back: Vec::new(), learned_only: true }
+    }
+}
+
+/// Fewer learned notes than this and the modes use every note, so a fresh deck still works.
+const MIN_LEARNED: usize = 4;
 
 /// An Anki deck's fields and which of them are term and definition.
 pub struct AnchorFields {
@@ -69,12 +86,39 @@ pub struct AnchorFields {
     pub choice: Choice,
     /// Whether that is the default (the first two fields of the most-used note type).
     pub is_default: bool,
+    /// Notes with something on both sides that are learned.
+    pub learned: usize,
+    /// Notes with something on both sides.
+    pub total: usize,
+    /// The text-to-speech language of the term and of the definition, from the note type's templates.
+    pub front_lang: Option<String>,
+    pub back_lang: Option<String>,
 }
 
 impl AnchorFields {
-    pub fn json(&self) -> Value {
-        json!({"fields": self.fields, "front": self.choice.front, "back": self.choice.back})
+    /// Whether the modes only get the learned notes now.
+    pub fn filtered(&self) -> bool {
+        self.choice.learned_only && self.learned >= MIN_LEARNED
     }
+
+    pub fn json(&self) -> Value {
+        json!({"fields": self.fields, "front": self.choice.front, "back": self.choice.back,
+               "learned_only": self.choice.learned_only, "learned": self.learned, "total": self.total,
+               "filtered": self.filtered(), "front_lang": self.front_lang, "back_lang": self.back_lang})
+    }
+}
+
+/// The language of the first `{{tts LANG[ options]:FIELD}}` tag of `templates` whose field
+/// (the last `:` part, so `cloze:Text` counts as `Text`) is one of `fields`.
+fn tts_language(templates: &str, fields: &[String]) -> Option<String> {
+    static TAG: OnceLock<Regex> = OnceLock::new();
+    let tag = TAG.get_or_init(|| Regex::new(r"\{\{\s*tts\s+([A-Za-z]{2,3}(?:[_-][A-Za-z]{2})?)([\s:][^}]*)\}\}").unwrap());
+    tag.captures_iter(templates)
+        .find(|found| {
+            let field = found[2].rsplit(':').next().unwrap_or_default().trim();
+            found[2].contains(':') && fields.iter().any(|f| f == field)
+        })
+        .map(|found| found[1].to_string())
 }
 
 /// The first `<img>` of `html`'s file name.
@@ -132,20 +176,53 @@ impl Engine {
             }
         }
         let main = order.first().map(|ntid| &names[ntid]);
+        // The templates of the most-used note type, for the text-to-speech languages.
+        let templates = match order.first() {
+            Some(ntid) => col
+                .get_notetype(NotetypeId(*ntid))?
+                .map(|nt| nt.templates.iter().map(|t| format!("{} {}", t.config.q_format, t.config.a_format)).collect::<Vec<_>>().join(" "))
+                .unwrap_or_default(),
+            None => String::new(),
+        };
         let default = Choice {
             front: main.and_then(|n| n.first()).cloned().into_iter().collect(),
             back: main.and_then(|n| n.get(1)).cloned().into_iter().collect(),
+            learned_only: true,
         };
+        let learned_only = saved.as_ref().map_or(true, |c| c.learned_only);
         // A saved choice only counts while its fields still exist and each side has one.
         let saved = saved
             .map(|c| Choice {
                 front: c.front.into_iter().filter(|f| fields.contains(f)).collect(),
                 back: c.back.into_iter().filter(|f| fields.contains(f)).collect(),
+                learned_only,
             })
             .filter(|c| !c.front.is_empty() && !c.back.is_empty());
-        let choice = saved.unwrap_or_else(|| default.clone());
-        let is_default = choice == default;
-        Ok(Scan { title, notes, names, info: AnchorFields { fields, choice, is_default } })
+        let choice = saved.unwrap_or_else(|| Choice { learned_only, ..default.clone() });
+        let is_default = choice.front == default.front && choice.back == default.back;
+        // A note is learned when one of its cards in the deck is neither new nor suspended.
+        let learned_ids: HashSet<i64> = col
+            .search_notes_unordered(format!("{} -is:new -is:suspended", search_text("deck:", &title)).as_str())?
+            .into_iter()
+            .map(|nid| nid.0)
+            .collect();
+        let mut cards = Vec::new();
+        for note in &notes {
+            if let Some(card) = card_of(note, &choice, is_default, &names) {
+                cards.push((card, learned_ids.contains(&note.id.0)));
+            }
+        }
+        let learned = cards.iter().filter(|(_, learned)| *learned).count();
+        let info = AnchorFields {
+            front_lang: tts_language(&templates, &choice.front),
+            back_lang: tts_language(&templates, &choice.back),
+            fields,
+            choice,
+            is_default,
+            learned,
+            total: cards.len(),
+        };
+        Ok(Scan { title, cards, info })
     }
 
     /// The fields of an Anki deck and the choice for term and definition.
@@ -154,29 +231,12 @@ impl Engine {
     }
 
     /// The title of an Anki deck and its cards: its notes (subdecks included) with something
-    /// on both sides, oldest first.
+    /// on both sides, oldest first. Only the learned notes when the choice says so and enough
+    /// are learned.
     pub fn anchor_cards(&mut self, deck_id: i64, saved: Option<Choice>) -> Outcome<(String, Vec<Card>)> {
         let scan = self.anchor_scan(deck_id, saved)?;
-        let choice = &scan.info.choice;
-        let mut cards = Vec::new();
-        for note in &scan.notes {
-            let (front, back, image) = if scan.info.is_default {
-                // Without a choice: the first two fields, whatever the note type calls them.
-                let side = |index: usize| note.fields().get(index).cloned().unwrap_or_default();
-                let (front, back) = (side(0), side(1));
-                let image = first_image(&front).or_else(|| first_image(&back));
-                (one_line(&front), one_line(&back), image)
-            } else {
-                let names = scan.names.get(&note.notetype_id.0).map(Vec::as_slice).unwrap_or_default();
-                let (front, front_image) = side_text(&choice.front, note.fields(), names);
-                let (back, back_image) = side_text(&choice.back, note.fields(), names);
-                (front, back, front_image.or(back_image))
-            };
-            if front.is_empty() || back.is_empty() {
-                continue;
-            }
-            cards.push(Card { id: note.id.0, front, back, image });
-        }
+        let filtered = scan.info.filtered();
+        let cards = scan.cards.into_iter().filter(|(_, learned)| *learned || !filtered).map(|(card, _)| card).collect();
         Ok((scan.title, cards))
     }
 
@@ -224,10 +284,29 @@ impl Engine {
 /// What `anchor_scan` read of a deck.
 struct Scan {
     title: String,
-    notes: Vec<Note>,
-    /// Note type id → its field names.
-    names: BTreeMap<i64, Vec<String>>,
+    /// Every card (oldest first) and whether its note is learned.
+    cards: Vec<(Card, bool)>,
     info: AnchorFields,
+}
+
+/// A note as a card, if it has something on both sides.
+fn card_of(note: &Note, choice: &Choice, is_default: bool, names: &BTreeMap<i64, Vec<String>>) -> Option<Card> {
+    let (front, back, image) = if is_default {
+        // Without a choice: the first two fields, whatever the note type calls them.
+        let side = |index: usize| note.fields().get(index).cloned().unwrap_or_default();
+        let (front, back) = (side(0), side(1));
+        let image = first_image(&front).or_else(|| first_image(&back));
+        (one_line(&front), one_line(&back), image)
+    } else {
+        let names = names.get(&note.notetype_id.0).map(Vec::as_slice).unwrap_or_default();
+        let (front, front_image) = side_text(&choice.front, note.fields(), names);
+        let (back, back_image) = side_text(&choice.back, note.fields(), names);
+        (front, back, front_image.or(back_image))
+    };
+    if front.is_empty() || back.is_empty() {
+        return None;
+    }
+    Some(Card { id: note.id.0, front, back, image })
 }
 
 // Progress ---------------------------------------------------------------------------
@@ -392,20 +471,28 @@ fn fields(app: &App, id: &str, put: Option<&Value>, language: &str) -> Reply {
         Err(reply) => return reply,
     };
     let Some(body) = put else { return Reply::ok(current.json()) };
+    let invalid = || Reply::error(400, messages::text(language, Key::FieldsInvalid, &[]));
     let names = |side: &str| -> Option<Vec<String>> {
         body[side].as_array()?.iter().map(|name| name.as_str().map(String::from)).collect()
     };
-    let (Some(front), Some(back)) = (names("front"), names("back")) else {
-        return Reply::error(400, messages::text(language, Key::FieldsInvalid, &[]));
-    };
-    let valid = |side: &Vec<String>| !side.is_empty() && side.iter().all(|name| current.fields.contains(name));
-    if !valid(&front) || !valid(&back) {
-        return Reply::error(400, messages::text(language, Key::FieldsInvalid, &[]));
+    // The fields are optional (then the saved or default ones stay); with one side, both are needed.
+    let mut choice = anchors.choice(anchor).unwrap_or_default();
+    if !body["front"].is_null() || !body["back"].is_null() {
+        let (Some(front), Some(back)) = (names("front"), names("back")) else { return invalid() };
+        let valid = |side: &Vec<String>| !side.is_empty() && side.iter().all(|name| current.fields.contains(name));
+        if !valid(&front) || !valid(&back) {
+            return invalid();
+        }
+        choice.front = front;
+        choice.back = back;
     }
-    let choice = Choice { front, back };
-    let answer = json!({"fields": current.fields, "front": choice.front, "back": choice.back});
-    anchors.change(anchor, |p| p.choice = Some(choice));
-    Reply::ok(answer)
+    match &body["learned_only"] {
+        Value::Null => {}
+        Value::Bool(learned_only) => choice.learned_only = *learned_only,
+        _ => return Reply::error(400, messages::text(language, Key::BadRequest, &[])),
+    }
+    anchors.change(anchor, |p| p.choice = Some(choice.clone()));
+    from_engine(app.with_engine(|engine| engine.anchor_fields(deck_id, Some(choice)).map(|fields| fields.json())))
 }
 
 fn from_engine(result: Result<Outcome<Value>, Reply>) -> Reply {

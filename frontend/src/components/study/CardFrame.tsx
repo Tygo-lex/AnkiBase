@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import i18n from 'i18next';
 import { mediaUrl } from './media';
 import { cardScale } from './cardScale';
+import { isAndroid, isIOS } from '../../native';
 
 /**
  * Renders an Anki card the way Anki does — the note type's own HTML/CSS on a
@@ -35,6 +36,18 @@ function isDark(color: string): boolean {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.5;
 }
 
+/** Classes Anki's phone apps put on <html>, which card templates style for (`.mobile .card`). */
+function htmlClass(dark: boolean): string {
+  const phone = window.matchMedia?.('(max-width: 639px)').matches;
+  return [
+    ...(isIOS ? ['mobile', 'ios', phone ? 'iphone' : 'ipad'] : isAndroid ? ['mobile', 'android'] : phone ? ['mobile'] : []),
+    ...(dark ? ['nightMode', 'night_mode'] : []),
+  ].join(' ');
+}
+
+/** The play button's icon: a ring with a triangle, drawn in the text colour. */
+const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 8.5v7l5.5-3.5z" fill="currentColor" stroke="none"/></svg>';
+
 const esc = (s: string) => s.replace(/[&"<>]/g, c => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' }[c]!));
 
 
@@ -53,25 +66,38 @@ function decodeHtml(s: string) {
 function buildDoc(html: string, css: string, token: string, frameId: string, side: 'q' | 'a'): string {
   const t = themeVars();
   const body = rewriteMedia(html, token)
-    .replace(/\[anki:play:([qa]):(\d+)\]/g, (_m, s, i) => `<button class="ab-play" data-play="${i}" data-side="${s}" aria-label="${esc(i18n.t('study.playAudio'))}">▶</button>`)
+    .replace(/\[anki:play:([qa]):(\d+)\]/g, (_m, s, i) => `<button class="ab-play" data-play="${i}" data-side="${s}" aria-label="${esc(i18n.t('study.playAudio'))}">${PLAY_ICON}</button>`)
     .replace(/\[sound:[^\]]+\]/g, '')
     .replace(/\[\[type:[^\]]+\]\]/g, `<input id="typeans" class="typeans" placeholder="${esc(i18n.t('study.typeAnswer'))}" autocomplete="off" spellcheck="false">`);
   const needsMath = /\\\(|\\\[|\$\$/.test(body);
+  const night = t.dark ? 'rgba(255,255,255,.14)' : 'rgba(0,0,0,.12)';
   const base = `
     html,body{margin:0;padding:0;background:transparent}
     html{zoom:${cardScale()}}
-    body{color:${t.text};font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:20px;line-height:1.5;text-align:center;padding:28px 22px;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}
+    body{color:${t.text};font-family:-apple-system,system-ui,"Segoe UI",sans-serif;font-size:20px;line-height:1.5;text-align:center;padding:24px 20px;overflow-wrap:break-word;-webkit-text-size-adjust:100%;text-size-adjust:100%}
     body.nightMode{background-color:transparent;color:${t.text}}
-    img{max-width:100%;height:auto}
-    video{max-width:100%}
+    #qa{min-width:0;overflow-x:auto}
+    img{max-width:100%;max-height:90vh;height:auto;border-radius:8px}
+    video{max-width:100%;height:auto;border-radius:8px}
+    ruby{ruby-position:over;line-height:normal}
+    rt{font-size:.55em;line-height:1;opacity:.85}
+    li{text-align:start}
+    pre{text-align:left;white-space:pre-wrap}
     a{color:${t.accent}}
-    hr,hr#answer{border:0;border-top:1px solid ${t.dark ? 'rgba(255,255,255,.14)' : 'rgba(0,0,0,.12)'};margin:22px 0}
-    .cloze{font-weight:bold;color:#5ea2ff}
+    hr,hr#answer{border:0;border-top:1px solid ${night};margin:20px 0}
+    .cloze{font-weight:600;color:${t.dark ? '#8fb8ff' : '#1565c0'}}
+    .nightMode .latex{filter:invert(100%)}
+    .nightMode img.drawing{filter:invert(1) hue-rotate(180deg)}
+    .drawing{zoom:50%}
     table{margin:0 auto;border-collapse:collapse}
     td,th{padding:4px 8px}
-    .ab-play{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;margin:0 4px;vertical-align:middle;border:0;border-radius:999px;background:${t.surface};color:${t.text};font-size:13px;cursor:pointer}
-    .ab-play:hover{background:${t.accent};color:#fff}
-    #typeans{font:inherit;font-size:18px;width:min(100%,420px);padding:8px 12px;border-radius:10px;border:1px solid ${t.dark ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.18)'};background:${t.dark ? 'rgba(0,0,0,.25)' : 'rgba(255,255,255,.7)'};color:inherit;text-align:center}
+    .ab-play{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;margin:2px 4px;padding:0;vertical-align:middle;border:0;border-radius:999px;background:transparent;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;opacity:.8}
+    .ab-play svg{width:30px;height:30px;display:block}
+    .ab-play:active{opacity:.5;transform:scale(.94)}
+    @media (hover:hover){.ab-play:hover{color:${t.accent};opacity:1}}
+    #typeans{font:inherit;font-size:18px;width:min(100%,420px);box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid ${t.dark ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.18)'};background:${t.dark ? 'rgba(255,255,255,.06)' : 'rgba(255,255,255,.8)'};color:inherit;text-align:center;outline:none}
+    #typeans:focus{border-color:${t.accent};box-shadow:0 0 0 3px ${t.accent}33}
+    .typeGood{background:#afa;color:#000}.typeBad{background:#faa;color:#000}.typeMissed{background:#ccc;color:#000}
   `;
   const bridge = `
     (function(){
@@ -96,7 +122,7 @@ function buildDoc(html: string, css: string, token: string, frameId: string, sid
     ? `<script>window.MathJax={tex:{inlineMath:[['\\\\(','\\\\)']],displayMath:[['\\\\[','\\\\]'],['$$','$$']]},svg:{fontCache:'global'}};</script>
        <script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" async></script>`
     : '';
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!doctype html><html class="${htmlClass(t.dark)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <base target="_blank"><style>${base}</style><style>${rewriteMedia(css, token)}</style>${math}</head>
 <body class="card${t.dark ? ' nightMode night_mode' : ''}" data-side="${side}"><div id="qa">${body}</div><script>${bridge}</script></body></html>`;
 }
