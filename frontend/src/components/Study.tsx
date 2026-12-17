@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Undo2, Volume2, PartyPopper, Loader2, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Undo2, Volume2, VolumeX, PartyPopper, Loader2, AlertTriangle } from 'lucide-react';
 import { ankiStudy, decks, review, type AvTag, type ReviewCard, type ReviewState } from '../api';
 import { useSessionSaver } from '../hooks/useSessionSaver';
 import { StudyHub } from './StudyHub';
@@ -10,6 +10,7 @@ import { mediaUrl } from './study/media';
 import { useKeepAudioAwake } from '../audioKeeper';
 import { ModeChips, ModeGrid, type StudyMode } from './quizlet/ModeGrid';
 import { speak } from './study/speech';
+import { isMuted, setMuted, useMuted } from './study/mute';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 
 /** Again / Hard / Good / Easy — same colors as the stats page. */
@@ -106,13 +107,16 @@ function Reviewer({ deckId }: { deckId: number }) {
   }, [token]);
 
   // Autoplay: question audio when a card appears, the answer's own audio on reveal (like Anki).
-  useEffect(() => { if (card) playQueue(qAv); return stopAudio; }, [card, qAv, playQueue]);
+  // Muted: only what is tapped plays.
+  const muted = useMuted();
+  useEffect(() => { if (card && !isMuted()) playQueue(qAv); return stopAudio; }, [card, qAv, playQueue]);
+  const toggleMuted = () => { if (!muted) stopAudio(); setMuted(!muted); };
 
   // --- actions ------------------------------------------------------------------------
   const reveal = useCallback(() => {
     if (!card || revealed) return;
     setRevealed(true);
-    playQueue(aAv);
+    if (!isMuted()) playQueue(aAv);
   }, [card, revealed, playQueue, aAv]);
 
   const answer = useCallback(async (ease: number) => {
@@ -186,6 +190,10 @@ function Reviewer({ deckId }: { deckId: number }) {
           <span style={{ color: '#199e70' }}>{state.counts.review}</span>
         </div>
       )}
+      <button onClick={toggleMuted} aria-pressed={muted} title={t(muted ? 'study.unmute' : 'study.mute')}
+        className={`icon-btn shrink-0 ${muted ? 'text-(--accent)' : ''}`}>
+        {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+      </button>
       <button onClick={undo} disabled={!reviewed || busy} title={t('study.undoTitle')} className="icon-btn shrink-0 disabled:opacity-30"><Undo2 className="w-4 h-4" /></button>
     </div>
   );

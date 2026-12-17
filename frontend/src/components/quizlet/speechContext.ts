@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect } from 'react';
 import { canSpeak, speak, stopSpeaking } from '../study/speech';
 import { stripHtml } from './shared';
+import { isMuted } from '../study/mute';
 
 /** The TTS languages of an Anki deck's terms and definitions (from its note type's {{tts}}),
  *  so the Quizlet modes can say them too. Null: that side isn't spoken. */
@@ -18,7 +19,7 @@ export function say(html: string, lang: string) {
 export function useAutoSpeak(html: string, side: 'term' | 'definition', enabled = true) {
   const lang = useContext(SpeechContext)[side];
   useEffect(() => {
-    if (!enabled || !lang || !canSpeak || !html) return;
+    if (!enabled || !lang || !canSpeak || !html || isMuted()) return;
     say(html, lang);
     return () => stopSpeaking();
   }, [html, lang, enabled]);

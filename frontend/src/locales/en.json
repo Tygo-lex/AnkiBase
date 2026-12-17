@@ -1392,7 +1392,9 @@
     "legacy": "Anki’s reviewer isn’t available, so cards are picked by due date (daily limits aren’t applied).",
     "playAudio": "Play audio",
     "typeAnswer": "Type your answer",
-    "card": "Card"
+    "card": "Card",
+    "mute": "Mute: no sound by itself",
+    "unmute": "Sound on"
   },
   "addCard": {
     "deck": "deck",

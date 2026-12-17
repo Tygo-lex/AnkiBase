@@ -1392,7 +1392,9 @@
     "typeAnswer": "Typ je antwoord",
     "card": "Kaart",
     "congrats": "Gefeliciteerd! Je hebt dit deck voorlopig afgemaakt.",
-    "legacy": "Anki's revisor is niet beschikbaar, dus kaarten worden gekozen op vervaldatum (dagelijkse limieten niet toegepast)."
+    "legacy": "Anki's revisor is niet beschikbaar, dus kaarten worden gekozen op vervaldatum (dagelijkse limieten niet toegepast).",
+    "mute": "Dempen: geen geluid uit zichzelf",
+    "unmute": "Geluid aan"
   },
   "addCard": {
     "deck": "deck",
