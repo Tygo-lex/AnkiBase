@@ -23,11 +23,12 @@ concurrency:
 jobs:
   ipa:
     # On several kinds of Mac at once: GitHub has had too few of some (jobs queued and then
-    # dropped). All build the same .ipa for iPhone; use whichever finishes first.
+    # dropped). All build the same .ipa for iPhone; use whichever finishes first. No Intel Mac:
+    # Homebrew has no ready-made packages for Intel any more, so the tools take hours there.
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, macos-15, macos-15-intel]
+        runner: [macos-26, macos-15]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
