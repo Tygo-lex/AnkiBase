@@ -32,6 +32,8 @@ final class Speech: NSObject, AVSpeechSynthesizerDelegate {
             utterance.rate = Float(min(max(rate, Double(AVSpeechUtteranceMinimumSpeechRate)), Double(AVSpeechUtteranceMaximumSpeechRate)))
         }
         synth.stopSpeaking(at: .immediate)
+        // Again each time: the web view changes the category when it plays a sound itself.
+        Self.configureAudio()
         try? AVAudioSession.sharedInstance().setActive(true)
         ids[ObjectIdentifier(utterance)] = id
         synth.speak(utterance)
@@ -47,6 +49,7 @@ final class Speech: NSObject, AVSpeechSynthesizerDelegate {
         let all = AVSpeechSynthesisVoice.speechVoices()
         let wanted = names.map { $0.replacingOccurrences(of: "Apple_", with: "").lowercased() }
         if let named = all.first(where: { wanted.contains($0.name.lowercased()) }) { return named }
+        guard !lang.isEmpty else { return nil }
         let code = lang.replacingOccurrences(of: "_", with: "-")
         if let exact = AVSpeechSynthesisVoice(language: code) { return exact }
         let base = code.split(separator: "-").first.map(String.init) ?? code

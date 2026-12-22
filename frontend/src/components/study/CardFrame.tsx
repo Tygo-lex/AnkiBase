@@ -1,7 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from 'i18next';
-import { mediaUrl } from './media';
+import { cardRuntime, cardStore } from './cardRuntime';
+import { mediaUrl, mediaUrlParts } from './media';
+import { isMuted, useMuted } from './mute';
 import { cardScale } from './cardScale';
 import { isAndroid, isIOS } from '../../native';
 
@@ -10,7 +12,9 @@ import { isAndroid, isIOS } from '../../native';
  * `<body class="card nightMode">` — inside a sandboxed iframe:
  *  - deck CSS can't leak into the app (and the app's CSS can't break the card)
  *  - card scripts run, but in an opaque origin with no access to the app or its cookies
- *  - media load from signed URLs; [anki:play] tags become play buttons; MathJax when needed
+ *  - what those scripts expect of Anki (speech, storage, pycmd…) comes from cardRuntime.ts
+ *  - media load from signed URLs; [anki:play] and [sound:] become play buttons, with the
+ *    classes of Anki's own; MathJax when needed
  * The frame reports its height, taps (to reveal) and key presses back to the page.
  */
 
@@ -18,6 +22,10 @@ export interface FrameEvents {
   onTap?: () => void;
   onKey?: (e: { key: string; code: string; ctrl: boolean }) => void;
   onPlay?: (index: number, side: 'q' | 'a') => void;
+  onPlayFile?: (file: string) => void;
+  /** A script in the card speaks; call `done` when it has been said. */
+  onSay?: (tag: { text: string; lang: string; voices: string[]; speed: number }, done: () => void) => void;
+  onHush?: () => void;
 }
 
 function themeVars() {
@@ -63,11 +71,14 @@ function decodeHtml(s: string) {
   return s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 }
 
+const playButton = (what: string) =>
+  `<button type="button" class="ab-play replay-button soundLink" ${what} aria-label="${esc(i18n.t('study.playAudio'))}">${PLAY_ICON}</button>`;
+
 function buildDoc(html: string, css: string, token: string, frameId: string, side: 'q' | 'a'): string {
   const t = themeVars();
   const body = rewriteMedia(html, token)
-    .replace(/\[anki:play:([qa]):(\d+)\]/g, (_m, s, i) => `<button class="ab-play" data-play="${i}" data-side="${s}" aria-label="${esc(i18n.t('study.playAudio'))}">${PLAY_ICON}</button>`)
-    .replace(/\[sound:[^\]]+\]/g, '')
+    .replace(/\[anki:play:([qa]):(\d+)\]/g, (_m, s, i) => playButton(`data-play="${i}" data-side="${s}"`))
+    .replace(/\[sound:([^\]]+)\]/gi, (_m, file) => playButton(`data-file="${esc(decodeHtml(file))}"`))
     .replace(/\[\[type:[^\]]+\]\]/g, `<input id="typeans" class="typeans" placeholder="${esc(i18n.t('study.typeAnswer'))}" autocomplete="off" spellcheck="false">`);
   const needsMath = /\\\(|\\\[|\$\$/.test(body);
   const night = t.dark ? 'rgba(255,255,255,.14)' : 'rgba(0,0,0,.12)';
@@ -107,6 +118,8 @@ function buildDoc(html: string, css: string, token: string, frameId: string, sid
       new ResizeObserver(size).observe(document.body);
       window.addEventListener('load',size);
       document.addEventListener('click',function(e){
+        var f=e.target.closest&&e.target.closest('[data-file]');
+        if(f){e.preventDefault();send({type:'file',file:f.dataset.file});return;}
         var b=e.target.closest&&e.target.closest('[data-play]');
         if(b){e.preventDefault();send({type:'play',i:+b.dataset.play,side:b.dataset.side});return;}
         if(!(e.target.closest&&e.target.closest('a,input,button,textarea,select,summary,label,[onclick]')))send({type:'tap'});
@@ -123,7 +136,7 @@ function buildDoc(html: string, css: string, token: string, frameId: string, sid
        <script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" async></script>`
     : '';
   return `<!doctype html><html class="${htmlClass(t.dark)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<base target="_blank"><style>${base}</style><style>${rewriteMedia(css, token)}</style>${math}</head>
+<base target="_blank">${cardRuntime({ id: frameId, side, muted: isMuted(), media: mediaUrlParts(token) })}<style>${base}</style><style>${rewriteMedia(css, token)}</style>${math}</head>
 <body class="card${t.dark ? ' nightMode night_mode' : ''}" data-side="${side}"><div id="qa">${body}</div><script>${bridge}</script></body></html>`;
 }
 
@@ -145,11 +158,21 @@ export function CardFrame({ html, css, token, side, events, minHeight = 220 }: {
       if (m.type === 'h') setHeight(Math.max(minHeight, Math.min(m.h, 4000)));
       else if (m.type === 'tap') evRef.current.onTap?.();
       else if (m.type === 'key') evRef.current.onKey?.({ key: m.key, code: m.code, ctrl: !!m.ctrl });
-      else if (m.type === 'play') evRef.current.onPlay?.(m.i, m.side === 'a' ? 'a' : 'q');
+      else if (m.type === 'file') evRef.current.onPlayFile?.(String(m.file));
+      else if (m.type === 'store') cardStore(m.kind, m.key, m.value);
+      else if (m.type === 'hush') evRef.current.onHush?.();
+      else if (m.type === 'say') {
+        const frame = ref.current?.contentWindow;
+        evRef.current.onSay?.({ text: String(m.text), lang: String(m.lang), voices: m.voice ? [String(m.voice)] : [], speed: Number(m.rate) || 1 },
+          () => frame?.postMessage({ ankiCard: frameId, type: 'said', key: m.key }, '*'));
+      } else if (m.type === 'play') evRef.current.onPlay?.(m.i, m.side === 'a' ? 'a' : 'q');
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
   }, [frameId, minHeight]);
+
+  const muted = useMuted();
+  useEffect(() => { ref.current?.contentWindow?.postMessage({ ankiCard: frameId, type: 'muted', on: muted }, '*'); }, [muted, frameId]);
 
   return (
     <iframe ref={ref} title={t('study.card')} srcDoc={doc} sandbox="allow-scripts allow-popups" allow="autoplay"

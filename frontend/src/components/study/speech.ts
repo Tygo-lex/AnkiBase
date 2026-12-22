@@ -7,6 +7,14 @@ export interface TtsTag { text: string; lang: string; voices?: string[]; speed?:
 
 export const canSpeak = isIOS || (typeof window !== 'undefined' && 'speechSynthesis' in window);
 
+/** The language of a text without one (a card's script that doesn't say), by its writing. */
+function guessLang(text: string): string {
+  if (/[\u3040-\u30ff]/.test(text)) return 'ja-JP';
+  if (/[\uac00-\ud7af]/.test(text)) return 'ko-KR';
+  if (/[\u3400-\u9fff]/.test(text)) return 'zh-CN';
+  return '';
+}
+
 let nextId = 0;
 
 function speakNative(tag: TtsTag, done: () => void): () => void {
@@ -36,13 +44,15 @@ function pickVoice(lang: string, names: string[] = []): SpeechSynthesisVoice | u
   const voices = window.speechSynthesis.getVoices();
   const wanted = lang.toLowerCase();
   const base = wanted.split('-')[0];
+  if (!base) return voices.find(v => names.includes(v.name));
   return voices.find(v => names.includes(v.name))
     ?? voices.find(v => v.lang.toLowerCase().replace('_', '-') === wanted)
     ?? voices.find(v => v.lang.toLowerCase().startsWith(base));
 }
 
 /** Speaks one tag; `done` runs when it ends or can't be spoken. Returns a stop function. */
-export function speak(tag: TtsTag, done: () => void): () => void {
+export function speak(given: TtsTag, done: () => void): () => void {
+  const tag = { ...given, lang: given.lang || guessLang(given.text) };
   if (!canSpeak || !tag.text.trim()) { done(); return () => {}; }
   if (isIOS) return speakNative(tag, done);
   const lang = tag.lang.replace('_', '-');

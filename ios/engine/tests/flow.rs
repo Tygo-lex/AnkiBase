@@ -89,6 +89,7 @@ fn two_devices_share_a_collection() {
     let media = send(&phone, "GET", "/api/media-file/pic.png?t=local", &[], Vec::new());
     assert_eq!((media.status, media.header("content-type"), media.body.as_slice()),
                (200, Some("image/png"), &b"not really a png"[..]));
+    assert_eq!(media.header("content-length"), Some("16"), "the iPhone's player needs it");
     assert_eq!(send(&phone, "GET", "/api/media-file/..%2Fcollection.anki2", &[], Vec::new()).status, 400);
     assert_eq!(send(&phone, "GET", "/api/media-file/missing.png", &[], Vec::new()).status, 404);
     assert_eq!(ok(&phone, "GET", "/api/media/pic.png", Value::Null)["data"], "bm90IHJlYWxseSBhIHBuZw==");
