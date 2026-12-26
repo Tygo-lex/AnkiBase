@@ -75,6 +75,7 @@ pub enum Key {
     NoteNotCloze,
     NoteMissingCloze,
     BadImage,
+    BadLanguage,
     NotetypeTooFewFields,
     // Quizlet modes on Anki decks
     DeckMissing,
@@ -198,6 +199,7 @@ fn english(key: Key) -> &'static str {
         NoteNotCloze => "Cannot create note: a field has a cloze but isn't a cloze field",
         NoteMissingCloze => "Cannot create note: a cloze note needs at least one cloze deletion",
         BadImage => "The image isn't valid base64 data",
+        BadLanguage => "A pronunciation language looks like nl_NL, zh_CN or en",
         NotetypeTooFewFields => "The note type has fewer than two fields",
         DeckMissing => "Deck not found",
         UnknownStudyMode => "Unknown study mode",
@@ -278,6 +280,7 @@ fn dutch(key: Key) -> &'static str {
         NoteNotCloze => "Kan de notitie niet aanmaken: een veld heeft een cloze maar is geen clozeveld",
         NoteMissingCloze => "Kan de notitie niet aanmaken: een clozenotitie heeft minstens één clozeverwijdering nodig",
         BadImage => "De afbeelding is geen geldige base64-data",
+        BadLanguage => "Een uitspraaktaal ziet eruit als nl_NL, zh_CN of en",
         NotetypeTooFewFields => "Het notitietype heeft minder dan twee velden",
         DeckMissing => "Deck niet gevonden",
         UnknownStudyMode => "Onbekende studiemodus",

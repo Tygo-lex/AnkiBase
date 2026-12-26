@@ -10,11 +10,12 @@ export function FieldPicker({ ankiDeckId, onClose, onSaved }: { ankiDeckId: numb
   const [data, setData] = useState<AnkiFields | null>(null);
   const [front, setFront] = useState<string[]>([]);
   const [back, setBack] = useState<string[]>([]);
+  const [learnedOnly, setLearnedOnly] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    ankiStudy.fields(ankiDeckId).then(d => { setData(d); setFront(d.front); setBack(d.back); })
+    ankiStudy.fields(ankiDeckId).then(d => { setData(d); setFront(d.front); setBack(d.back); setLearnedOnly(d.learned_only ?? true); })
       .catch(e => setError(e instanceof Error ? e.message : String(e)));
   }, [ankiDeckId]);
 
@@ -26,7 +27,7 @@ export function FieldPicker({ ankiDeckId, onClose, onSaved }: { ankiDeckId: numb
     setBusy(true);
     setError(null);
     try {
-      await ankiStudy.setFields(ankiDeckId, front, back);
+      await ankiStudy.setFields(ankiDeckId, { front, back, learned_only: learnedOnly });
       onSaved();
       onClose();
     } catch (e) {
@@ -68,6 +69,18 @@ export function FieldPicker({ ankiDeckId, onClose, onSaved }: { ankiDeckId: numb
           <>
             {side(t('fieldPicker.term'), front, setFront)}
             {side(t('fieldPicker.definition'), back, setBack)}
+            {data.learned != null && data.total != null && (
+              <label className="flex items-start gap-3 rounded-xl bg-(--bg-tertiary) p-3 cursor-pointer">
+                <input type="checkbox" className="mt-1" checked={learnedOnly} onChange={e => setLearnedOnly(e.target.checked)} />
+                <span className="space-y-0.5">
+                  <span className="block text-sm font-medium">{t('fieldPicker.learnedOnly')}</span>
+                  <span className="block text-xs text-(--text-secondary)">
+                    {t('fieldPicker.learnedCount', { learned: data.learned, total: data.total })}
+                    {learnedOnly && data.learned < 4 && <> {t('fieldPicker.tooFewLearned')}</>}
+                  </span>
+                </span>
+              </label>
+            )}
           </>
         )}
         {error && <p className="text-sm text-(--error)">{error}</p>}

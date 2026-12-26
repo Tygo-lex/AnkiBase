@@ -9,16 +9,19 @@ import {
   Undo2, Settings, X, Check,
   Play, Shuffle, Maximize2,
   TrendingUp, Lightbulb, BookOpen, Pencil,
-  Columns2,
+  Columns2, Volume2, VolumeX,
 } from 'lucide-react';
 import { Flashcard, useFlashcard } from 'react-quizlet-flashcard';
 import 'react-quizlet-flashcard/dist/index.css';
-import { quizlet, studySessions, type QuizletCard } from '../api';
+import { ankiStudy, quizlet, studySessions, type QuizletCard } from '../api';
 import { useSessionSaver } from '../hooks/useSessionSaver';
 import { shuffle } from './quizlet/shared';
 import { Toggle } from './quizlet/ui';
 import { MODES, ModeGrid, type StudyMode } from './quizlet/ModeGrid';
 import { FieldPicker } from './quizlet/FieldPicker';
+import { SpeechContext, type SpeechLangs } from './quizlet/speechContext';
+import { setMuted, useMuted } from './study/mute';
+import { stopSpeaking } from './study/speech';
 import { levels as learnLevelsOf, type Level, type LearnState } from './quizlet/learnEngine';
 import { LearnMode } from './quizlet/LearnMode';
 import { TestMode } from './quizlet/TestMode';
@@ -247,6 +250,14 @@ export function QuizletStudy() {
   });
   const [pickingFields, setPickingFields] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const muted = useMuted();
+  const [speech, setSpeech] = useState<SpeechLangs>({ term: null, definition: null });
+  useEffect(() => {
+    if (!ankiDeck) return;
+    ankiStudy.fields(Number(ankiDeck))
+      .then(f => setSpeech({ term: f.front_lang ?? null, definition: f.back_lang ?? null }))
+      .catch(() => {});
+  }, [ankiDeck, reloadKey]);
   const [learnLevels, setLearnLevels] = useState<Map<number, Level>>(new Map());
 
   const fcSessionExists = useRef(false);
@@ -746,6 +757,13 @@ export function QuizletStudy() {
       <div>
         <div className="flex items-start gap-3">
           <h1 className="text-xl sm:text-2xl font-bold flex-1 min-w-0 break-words">{title}</h1>
+          {(speech.term || speech.definition) && (
+            <button onClick={() => { if (!muted) stopSpeaking(); setMuted(!muted); }} aria-pressed={muted}
+              title={t(muted ? 'study.unmute' : 'study.mute')}
+              className={`btn btn-secondary shrink-0 inline-flex items-center justify-center h-10 w-10 !p-0 ${muted ? '!text-(--accent)' : ''}`}>
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+          )}
           {ankiDeck && (
             <button onClick={() => setPickingFields(true)} className="btn btn-secondary shrink-0 inline-flex items-center gap-2 h-10"
               title={t('fieldPicker.title')}>
@@ -886,6 +904,7 @@ export function QuizletStudy() {
         </div>
       </>)}
 
+      <SpeechContext.Provider value={speech}>
       {(mode === 'learn' || mode === 'write') && (
         <LearnMode deckId={deckId} title={title} cards={cards} favorites={favorites} onReviewed={onReviewed}
           onLevels={setLearnLevels} onOpenMode={openMode}
@@ -895,6 +914,7 @@ export function QuizletStudy() {
       {mode === 'match' && <MatchMode deckId={deckId} cards={cards} onReviewed={onReviewed} />}
       {mode === 'blast' && <BlastMode deckId={deckId} cards={cards} onReviewed={onReviewed} />}
       {mode === 'blocks' && <BlocksMode deckId={deckId} cards={cards} onReviewed={onReviewed} />}
+      </SpeechContext.Provider>
 
       {/* Mobile mode grid */}
       <div className="block sm:hidden">

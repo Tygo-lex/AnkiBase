@@ -23,11 +23,12 @@ concurrency:
 jobs:
   ipa:
     # On several kinds of Mac at once: GitHub has had too few of some (jobs queued and then
-    # dropped). All build the same .ipa for iPhone; use whichever finishes first.
+    # dropped). All build the same .ipa for iPhone; use whichever finishes first. No Intel Mac:
+    # Homebrew has no ready-made packages for Intel any more, so the tools take hours there.
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, macos-15, macos-15-intel]
+        runner: [macos-26, macos-15]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
@@ -46,6 +47,11 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Tools (XcodeGen, protoc, rsvg-convert)
+        # Homebrew sometimes hangs here on the Intel Macs; give up instead of holding the job for hours.
+        timeout-minutes: 20
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
           brew install xcodegen protobuf librsvg
           # The scheme's pre-action runs scripts/xcode.sh with an empty environment; its PATH

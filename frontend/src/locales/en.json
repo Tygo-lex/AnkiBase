@@ -478,7 +478,12 @@
     "addNote": "Add note",
     "saveNote": "Save note",
     "notesInDeck_one": "{{count}} note",
-    "notesInDeck_other": "{{count}} notes"
+    "notesInDeck_other": "{{count}} notes",
+    "speech": "Pronunciation",
+    "speakTerm": "Term is spoken in",
+    "speakDefinition": "Definition is spoken in",
+    "speakNone": "Not spoken",
+    "speechHint": "Uses your device's voices, here and in Anki. Saving moves the deck's cards to AnkiBase's note type with bigger text; their scheduling stays. Anki may then ask once for a full sync."
   },
   "quizlet": {
     "backToDecks": "Back to Decks",
@@ -1387,7 +1392,9 @@
     "legacy": "Anki’s reviewer isn’t available, so cards are picked by due date (daily limits aren’t applied).",
     "playAudio": "Play audio",
     "typeAnswer": "Type your answer",
-    "card": "Card"
+    "card": "Card",
+    "mute": "Mute: no sound by itself",
+    "unmute": "Sound on"
   },
   "addCard": {
     "deck": "deck",
@@ -1453,6 +1460,9 @@
     "description": "Pick which of the note's fields the modes show as the term and as the definition. Pick more than one to show them together.",
     "term": "Term",
     "definition": "Definition",
-    "save": "Save"
+    "save": "Save",
+    "learnedOnly": "Only cards you've learned in Anki",
+    "learnedCount": "{{learned}} of {{total}} learned. New cards stay out of the modes, also as wrong options.",
+    "tooFewLearned": "Under 4 learned: all cards are used for now."
   }
 }

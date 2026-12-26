@@ -1,5 +1,6 @@
 """Term/definition cards as plain Anki Basic notes. Shared by the deck maker (main.py) and the MCP server."""
 import hashlib
+import re
 from typing import Optional
 
 from fastapi import HTTPException
@@ -22,6 +23,52 @@ async def basic_model(client: AnkiConnectClient, reverse: bool = False) -> tuple
         if len(fields) == 2:
             return m, fields
     raise HTTPException(status_code=400, detail="No note type with a front and back field found")
+
+
+LANG_CODE = re.compile(r"^[a-z]{2,3}(_[A-Z]{2})?$")
+_ANKIBASE_MODEL = re.compile(r"^AnkiBase \((-|[a-z]{2,3}(?:_[A-Z]{2})?)/(-|[a-z]{2,3}(?:_[A-Z]{2})?)\)( omgekeerd)?$")
+ANKIBASE_FIELDS = ["Front", "Back"]
+ANKIBASE_CSS = ('.card {\n  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;\n'
+                "  font-size: 30px;\n  text-align: center;\n  line-height: 1.4;\n}\n.term {\n  font-size: 1.3em;\n}\n")
+
+
+def ankibase_model_name(term_lang: Optional[str], definition_lang: Optional[str], reverse: bool) -> str:
+    return f"AnkiBase ({term_lang or '-'}/{definition_lang or '-'})" + (" omgekeerd" if reverse else "")
+
+
+def parse_ankibase_model(name: str) -> Optional[tuple[Optional[str], Optional[str], bool]]:
+    """(term language, definition language, reverse) of an `AnkiBase (T/D)` note type name, else None."""
+    m = _ANKIBASE_MODEL.match(name or "")
+    if not m:
+        return None
+    return (None if m.group(1) == "-" else m.group(1)), (None if m.group(2) == "-" else m.group(2)), bool(m.group(3))
+
+
+def ankibase_templates(term_lang: Optional[str], definition_lang: Optional[str], reverse: bool) -> list[dict]:
+    term_tts = f"{{{{tts {term_lang}:Front}}}}" if term_lang else ""
+    definition_tts = f"{{{{tts {definition_lang}:Back}}}}" if definition_lang else ""
+    templates = [{
+        "Name": "Card 1",
+        "Front": '<div class="term">{{Front}}</div>' + term_tts,
+        "Back": '{{FrontSide}}\n\n<hr id=answer>\n\n<div class="definition">{{Back}}</div>' + definition_tts,
+    }]
+    if reverse:
+        templates.append({
+            "Name": "Card 2",
+            "Front": '<div class="definition">{{Back}}</div>' + definition_tts,
+            "Back": '{{FrontSide}}\n\n<hr id=answer>\n\n<div class="term">{{Front}}</div>' + term_tts,
+        })
+    return templates
+
+
+async def ensure_ankibase_model(client: AnkiConnectClient, term_lang: Optional[str], definition_lang: Optional[str],
+                                reverse: bool) -> str:
+    """The AnkiBase note type for these pronunciation languages, created when missing and
+    otherwise left as it is. Returns its name."""
+    name = ankibase_model_name(term_lang, definition_lang, reverse)
+    if name not in await client.get_model_names():
+        await client.create_model(name, ANKIBASE_FIELDS, ankibase_templates(term_lang, definition_lang, reverse), ANKIBASE_CSS)
+    return name
 
 
 async def ensure_deck(client: AnkiConnectClient, deck_name: str):

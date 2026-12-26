@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Undo2, Volume2, PartyPopper, Loader2, AlertTriangle } from 'lucide-react';
+import i18n from 'i18next';
+import { ArrowLeft, Undo2, Volume2, VolumeX, PartyPopper, Loader2, AlertTriangle } from 'lucide-react';
 import { ankiStudy, decks, review, type AvTag, type ReviewCard, type ReviewState } from '../api';
 import { useSessionSaver } from '../hooks/useSessionSaver';
 import { StudyHub } from './StudyHub';
@@ -10,6 +11,7 @@ import { mediaUrl } from './study/media';
 import { useKeepAudioAwake } from '../audioKeeper';
 import { ModeChips, ModeGrid, type StudyMode } from './quizlet/ModeGrid';
 import { speak } from './study/speech';
+import { isMuted, setMuted, useMuted } from './study/mute';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 
 /** Again / Hard / Good / Easy — same colors as the stats page. */
@@ -28,6 +30,9 @@ function cardSounds(card: ReviewCard): string[] {
   const fromFields = card.fields.flatMap(f => soundsIn(f.value));
   return [...new Set([...fromFields, ...fromHtml])];
 }
+
+/** `done`: from a script in the card, which waits for it. */
+type QueueItem = AvTag & { done?: () => void };
 
 export function Study() {
   const { id } = useParams<{ id?: string }>();
@@ -51,7 +56,10 @@ function Reviewer({ deckId }: { deckId: number }) {
   useKeepAudioAwake(true);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const stopSpeechRef = useRef<(() => void) | null>(null);
-  const queueRef = useRef<AvTag[]>([]);
+  const queueRef = useRef<QueueItem[]>([]);
+  const playingRef = useRef<QueueItem | null>(null);
+  /** Goes up whenever the audio stops, so what was playing can't move a newer queue on. */
+  const runRef = useRef(0);
 
   // Deck name from its id (names only — cheap).
   useEffect(() => {
@@ -63,8 +71,9 @@ function Reviewer({ deckId }: { deckId: number }) {
 
   const load = useCallback((name: string) => {
     review.current(name).then(s => { setState(s); setRevealed(false); setError(null); })
-      .catch(e => setError(e instanceof Error ? e.message : t('study.loadFailed')));
-  }, [t]);
+      .catch(e => setError(e instanceof Error ? e.message : i18n.t('study.loadFailed')));
+    // Not on `t`: a language that loads later would load the card, and play it, again.
+  }, []);
   useEffect(() => { if (deck) load(deck); }, [deck, load]);
 
   const card = state?.card ?? null;
@@ -82,37 +91,63 @@ function Reviewer({ deckId }: { deckId: number }) {
   const hasAv = qAv.length + aAv.length > 0;
 
   // --- audio --------------------------------------------------------------------------
-  const stopAudio = () => {
+  const stopAudio = useCallback(() => {
+    runRef.current++;
+    const dropped = [playingRef.current, ...queueRef.current];
     queueRef.current = [];
-    audioRef.current?.pause(); audioRef.current = null;
+    playingRef.current = null;
+    audioRef.current?.pause();
     stopSpeechRef.current?.(); stopSpeechRef.current = null;
-  };
+    // A script in the card isn't left waiting for speech that won't come.
+    dropped.forEach(i => i?.done?.());
+  }, []);
   const token = state?.media_token ?? '';
-  const playQueue = useCallback((items: AvTag[]) => {
-    stopAudio();
-    if (!items.length) return;
-    queueRef.current = [...items];
+  const playNext = useCallback(() => {
+    const item = playingRef.current = queueRef.current.shift() ?? null;
+    if (!item) return;
+    const run = runRef.current;
+    let over = false;
     const next = () => {
-      const item = queueRef.current.shift();
-      if (!item) return;
-      if (item.type === 'tts') { stopSpeechRef.current = speak(item, next); return; }
-      if (!token) return next();
-      const a = new Audio(mediaUrl(item.file, token));
-      audioRef.current = a;
-      a.onended = next; a.onerror = next;
-      a.play().catch(next);
+      if (over || run !== runRef.current) return;
+      over = true;
+      playingRef.current = null;
+      item.done?.();
+      if (!playingRef.current) playNext();
     };
-    next();
+    if (item.type === 'tts') { stopSpeechRef.current = speak(item, next); return; }
+    // One player for every sound: iOS lets a player that has played go on by itself.
+    const a = audioRef.current ??= new Audio();
+    a.onended = next; a.onerror = next;
+    a.src = mediaUrl(item.file, token);
+    a.play().catch(next);
   }, [token]);
+  const playQueue = useCallback((items: QueueItem[]) => {
+    stopAudio();
+    queueRef.current = [...items];
+    playNext();
+  }, [stopAudio, playNext]);
+  /** A script in the card speaks: after what is already playing. */
+  const say = useCallback((item: QueueItem) => {
+    queueRef.current.push(item);
+    if (!playingRef.current) playNext();
+  }, [playNext]);
+  /** The script stops its speech; the card's own audio goes on. */
+  const hush = useCallback(() => {
+    const rest = queueRef.current.filter(i => !i.done);
+    if (playingRef.current?.done) playQueue(rest); else queueRef.current = rest;
+  }, [playQueue]);
 
   // Autoplay: question audio when a card appears, the answer's own audio on reveal (like Anki).
-  useEffect(() => { if (card) playQueue(qAv); return stopAudio; }, [card, qAv, playQueue]);
+  // Muted: only what is tapped plays.
+  const muted = useMuted();
+  useEffect(() => { if (card && !isMuted()) playQueue(qAv); return stopAudio; }, [card, qAv, playQueue, stopAudio]);
+  const toggleMuted = () => { if (!muted) stopAudio(); setMuted(!muted); };
 
   // --- actions ------------------------------------------------------------------------
   const reveal = useCallback(() => {
     if (!card || revealed) return;
     setRevealed(true);
-    playQueue(aAv);
+    if (!isMuted()) playQueue(aAv);
   }, [card, revealed, playQueue, aAv]);
 
   const answer = useCallback(async (ease: number) => {
@@ -131,7 +166,7 @@ function Reviewer({ deckId }: { deckId: number }) {
       setBusy(false);
       setTimeout(() => setFlash(null), 250);
     }
-  }, [card, deck, revealed, busy, t]);
+  }, [card, deck, revealed, busy, t, stopAudio]);
 
   const undo = useCallback(async () => {
     if (!deck || busy || reviewed === 0) return;
@@ -186,6 +221,10 @@ function Reviewer({ deckId }: { deckId: number }) {
           <span style={{ color: '#199e70' }}>{state.counts.review}</span>
         </div>
       )}
+      <button onClick={toggleMuted} aria-pressed={muted} title={t(muted ? 'study.unmute' : 'study.mute')}
+        className={`icon-btn shrink-0 ${muted ? 'text-(--accent)' : ''}`}>
+        {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+      </button>
       <button onClick={undo} disabled={!reviewed || busy} title={t('study.undoTitle')} className="icon-btn shrink-0 disabled:opacity-30"><Undo2 className="w-4 h-4" /></button>
     </div>
   );
@@ -255,6 +294,9 @@ function Reviewer({ deckId }: { deckId: number }) {
               const item = card.av ? (side === 'q' ? qAv : aAv)[i] : (sounds[i] ? { type: 'sound' as const, file: sounds[i] } : undefined);
               playQueue(item ? [item] : side === 'q' ? qAv : aAv);
             },
+            onPlayFile: file => playQueue([{ type: 'sound', file }]),
+            onSay: (tag, done) => say({ type: 'tts', ...tag, done }),
+            onHush: hush,
           }} />
         {hasAv && (
           <button onClick={() => playQueue(revealed ? [...qAv, ...aAv] : qAv)} title={t('study.replay')}

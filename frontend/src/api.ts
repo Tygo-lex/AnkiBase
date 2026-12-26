@@ -785,20 +785,28 @@ export const ankiStudy = {
     fetchAPI<{ enabled: boolean }>('/settings/quizlet-on-anki', { method: 'PUT', body: JSON.stringify({ enabled }) }),
   /** Which note fields are the term and the definition in the Quizlet modes. */
   fields: (ankiDeckId: number) => fetchAPI<AnkiFields>(`/anki-study/${ankiDeckId}/fields`),
-  setFields: (ankiDeckId: number, front: string[], back: string[]) =>
-    fetchAPI<AnkiFields>(`/anki-study/${ankiDeckId}/fields`, { method: 'PUT', body: JSON.stringify({ front, back }) }),
+  setFields: (ankiDeckId: number, choice: { front?: string[]; back?: string[]; learned_only?: boolean }) =>
+    fetchAPI<AnkiFields>(`/anki-study/${ankiDeckId}/fields`, { method: 'PUT', body: JSON.stringify(choice) }),
 };
-export interface AnkiFields { fields: string[]; front: string[]; back: string[] }
+/** `learned_only`: only notes already studied in Anki (applied, `filtered`, once 4+ are). The
+ *  langs are those of the {{tts}} tags on the chosen fields in the deck's note type. */
+export interface AnkiFields {
+  fields: string[]; front: string[]; back: string[];
+  learned_only?: boolean; learned?: number; total?: number; filtered?: boolean;
+  front_lang?: string | null; back_lang?: string | null;
+}
+/** Anki TTS language codes (zh_CN …) of a deck's terms and definitions; null = not spoken. */
+export interface MakerLanguages { term: string | null; definition: string | null }
 
 export interface MakerNote { note_id: number; model: string; fields: Record<string, string>; tags: string[]; simple: boolean }
 export interface MakerRow { note_id?: number | null; term: string; definition: string; term_image?: string | null; definition_image?: string | null }
 
 /** The deck maker: simple (term/definition) and advanced (any note type) editing of real Anki notes. */
 export const maker = {
-  deck: (deck: string) => fetchAPI<{ deck: string; notes: MakerNote[] }>(`/maker/decks/${encodeURIComponent(deck)}`),
-  saveSimple: (deck: string, rows: MakerRow[], deleted: number[], reverse: boolean) =>
+  deck: (deck: string) => fetchAPI<{ deck: string; notes: MakerNote[]; languages?: MakerLanguages }>(`/maker/decks/${encodeURIComponent(deck)}`),
+  saveSimple: (deck: string, rows: MakerRow[], deleted: number[], reverse: boolean, languages: MakerLanguages = { term: null, definition: null }) =>
     fetchAPI<{ note_ids: number[] }>(`/maker/decks/${encodeURIComponent(deck)}/simple`, {
-      method: 'POST', body: JSON.stringify({ rows, deleted, reverse }),
+      method: 'POST', body: JSON.stringify({ rows, deleted, reverse, languages }),
     }),
   models: () => fetchAPI<Record<string, string[]>>('/maker/models'),
   addNote: (deck: string, model: string, fields: Record<string, string>, tags: string[]) =>

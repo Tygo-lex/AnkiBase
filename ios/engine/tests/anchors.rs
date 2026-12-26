@@ -199,3 +199,85 @@ fn choosing_the_fields_of_an_anki_deck() {
     assert_eq!(ok(&phone, "GET", &format!("{base}/favorites"), Value::Null)["card_ids"], json!([]));
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+/// Make the cards of these notes (by front) review cards, or suspended.
+fn age_cards(app: &ankibase_engine::App, deck: &str, fronts: &[&str], suspend: bool) {
+    app.with_engine(|engine| {
+        let col = engine.col().unwrap();
+        for front in fronts {
+            let ids = col.search_cards(format!("\"deck:{deck}\" \"Front:{front}\"").as_str(), anki::search::SortMode::NoOrder).unwrap();
+            if suspend {
+                col.bury_or_suspend_cards(&ids, anki_proto::scheduler::bury_or_suspend_cards_request::Mode::Suspend).unwrap();
+            } else {
+                col.set_due_date(&ids, "3", None).unwrap();
+            }
+        }
+    })
+    .unwrap_or_else(|_| panic!("no engine"));
+}
+
+#[test]
+fn only_learned_cards_and_the_speech_language_of_each_side() {
+    let tmp = temp_dir("anchor-learned");
+    let phone = app(&tmp, None);
+    let notes: Vec<Vec<String>> = (1..=6).map(|i| vec![format!("w{i}"), format!("t{i}")]).collect();
+    let rows: Vec<Vec<&str>> = notes.iter().map(|n| n.iter().map(String::as_str).collect()).collect();
+    let rows: Vec<&[&str]> = rows.iter().map(Vec::as_slice).collect();
+    add_notes_of_type(&phone, "Taal", "Spraak", &["Front", "Back"],
+        "{{tts zh_CN voices=Apple_Tingting speed=0.8:Front}}{{Front}}", "{{FrontSide}}{{tts nl_NL:text:Back}}", &rows);
+    let deck_id = ok(&phone, "GET", "/api/decks", Value::Null)["decks"]["Taal"].as_i64().unwrap();
+    let fields_url = format!("/api/anki-study/{deck_id}/fields");
+    let anchor = ok(&phone, "POST", &format!("/api/anki-study/{deck_id}"), Value::Null)["quizlet_deck_id"].as_i64().unwrap();
+    let base = format!("/api/quizlet/decks/{anchor}");
+    let count = || ok(&phone, "GET", &base, Value::Null)["card_count"].clone();
+
+    // Nothing learned yet: all notes, the filter is on but not applied. Languages come from the templates.
+    let fresh = ok(&phone, "GET", &fields_url, Value::Null);
+    assert_eq!((fresh["learned_only"].clone(), fresh["learned"].clone(), fresh["total"].clone(), fresh["filtered"].clone()),
+               (json!(true), json!(0), json!(6), json!(false)));
+    assert_eq!((fresh["front_lang"].clone(), fresh["back_lang"].clone()), (json!("zh_CN"), json!("nl_NL")));
+    assert_eq!(count(), 6);
+
+    // Three learned, one suspended: fewer than four learned, so every note.
+    age_cards(&phone, "Taal", &["w1", "w2", "w3"], false);
+    age_cards(&phone, "Taal", &["w4"], true);
+    let few = ok(&phone, "GET", &fields_url, Value::Null);
+    assert_eq!((few["learned"].clone(), few["total"].clone(), few["filtered"].clone()), (json!(3), json!(6), json!(false)));
+    assert_eq!(count(), 6);
+
+    // A fourth learned note switches the filter on, for the cards and every route that reads them.
+    age_cards(&phone, "Taal", &["w5"], false);
+    let many = ok(&phone, "GET", &fields_url, Value::Null);
+    assert_eq!((many["learned"].clone(), many["filtered"].clone()), (json!(4), json!(true)));
+    let set = ok(&phone, "GET", &base, Value::Null);
+    let fronts: Vec<&str> = set["cards"].as_array().unwrap().iter().map(|c| c["front"].as_str().unwrap()).collect();
+    assert_eq!(fronts, ["w1", "w2", "w3", "w5"], "the suspended and the new note are left out");
+    let words = ok(&phone, "GET", &format!("{base}/words?side=term"), Value::Null);
+    assert_eq!(words["words"], json!(["w1", "w2", "w3", "w5"]));
+
+    // Progress stays when the setting changes; fields stay when only learned_only is sent.
+    let card = set["cards"][0]["id"].as_i64().unwrap();
+    ok(&phone, "POST", &format!("{base}/favorites/{card}"), Value::Null);
+    let off = ok(&phone, "PUT", &fields_url, json!({"learned_only": false}));
+    assert_eq!((off["learned_only"].clone(), off["filtered"].clone(), off["learned"].clone(), off["total"].clone()),
+               (json!(false), json!(false), json!(4), json!(6)));
+    assert_eq!((off["front"].clone(), off["back"].clone()), (json!(["Front"]), json!(["Back"])));
+    assert_eq!(ok(&phone, "GET", &fields_url, Value::Null), off);
+    assert_eq!(count(), 6);
+    assert_eq!(ok(&phone, "GET", &format!("{base}/favorites"), Value::Null)["card_ids"], json!([card]));
+    assert_eq!(call(&phone, "PUT", &fields_url, json!({"learned_only": "yes"})).0, 400);
+
+    // Choosing fields keeps the setting; the languages follow the chosen fields.
+    ok(&phone, "PUT", &fields_url, json!({"learned_only": true}));
+    let swapped = ok(&phone, "PUT", &fields_url, json!({"front": ["Back"], "back": ["Front"]}));
+    assert_eq!((swapped["learned_only"].clone(), swapped["filtered"].clone()), (json!(true), json!(true)));
+    assert_eq!((swapped["front_lang"].clone(), swapped["back_lang"].clone()), (json!("nl_NL"), json!("zh_CN")));
+    assert_eq!(count(), 4);
+    assert_eq!(call(&phone, "PUT", &fields_url, json!({"front": ["Nope"], "back": ["Front"]})).0, 400);
+
+    // It survives a restart; a file saved before the setting existed means on.
+    drop(phone);
+    let phone = app(&tmp, None);
+    assert_eq!(ok(&phone, "GET", &fields_url, Value::Null)["learned_only"], true);
+    let _ = std::fs::remove_dir_all(&tmp);
+}

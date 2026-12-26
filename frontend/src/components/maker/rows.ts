@@ -1,7 +1,8 @@
 import type { MakerRow } from '../../api';
 
-/** `orig` is the loaded term/definition, so untouched notes aren't written back (that would drop their formatting). */
-export type Row = MakerRow & { key: string; orig?: string };
+/** `orig` is the loaded term/definition, so untouched notes aren't written back (that would drop their formatting);
+ *  `html` their fields as stored, sent as they are when an untouched note has to go along anyway. */
+export type Row = MakerRow & { key: string; orig?: string; html?: [string, string] };
 
 let nextKey = 0;
 export const newRow = (r: Partial<Omit<Row, "key">> = {}): Row => ({ key: `r${nextKey++}`, term: '', definition: '', ...r });
