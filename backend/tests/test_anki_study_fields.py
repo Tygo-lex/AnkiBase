@@ -35,6 +35,8 @@ class FakeClient:
 def http(db, monkeypatch):
     import main
     client = FakeClient()
+    for module in (db, main):  # sets belong to a profile
+        monkeypatch.setattr(module, "get_active_account", lambda: {"id": 1})
     main.app.dependency_overrides[main.require_auth] = lambda: {"user_id": 1}
     main.app.dependency_overrides[main.get_anki_client] = lambda: client
     monkeypatch.setattr(main, "get_anki_client", lambda: client)  # called directly by some routes
